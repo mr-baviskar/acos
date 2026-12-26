@@ -135,6 +135,6 @@ MIT
 
 ## Author
 
-Yash Baviskar -- yashbaviskar67@gmail.com
+Yash Baviskar -- yashbaviskar0215@gmail.com
 
-GitHub: https://github.com/yashbaviskar15
+GitHub: https://github.com/mr-baviskar
