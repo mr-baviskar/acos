@@ -2,7 +2,7 @@
 
 The official command-line interface for **Aravanta Cloud OS**.
 
-Operates directly against the Aravanta Control Plane REST API (`https://arv-backend.vercel.app`). Designed for DevOps engineers, platform teams, and automated CI/CD pipelines.
+Operates directly against the Aravanta Control Plane REST API (`https://acos-api.yashbaviskar.me`). Designed for DevOps engineers, platform teams, and automated CI/CD pipelines.
 
 > **Zero Repository Dependency**: End users do NOT need to clone this repository, run `cd acos`, or install Node/Python workspace packages. The `aravanta` binary runs globally from any directory on Windows, macOS, and Linux.
 
@@ -13,20 +13,20 @@ Operates directly against the Aravanta Control Plane REST API (`https://arv-back
 ### Windows (PowerShell)
 ```powershell
 # Option A (Recommended - PowerShell 5.1 & Core):
-[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://aravantacloud.aravanta.tech/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex
 
 # Option B (Using Windows built-in curl):
-curl.exe -fsSL https://aravantacloud.aravanta.tech/install.ps1 | Out-String | iex
+curl.exe -fsSL https://acos.yashbaviskar.me/install.ps1 | Out-String | iex
 ```
 
 ### macOS & Linux (Terminal)
 ```bash
-curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash
+curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
 ```
 
 ### Direct Python Script (Zero Install / Any OS)
 ```bash
-python -c "import urllib.request; urllib.request.urlretrieve('https://aravantacloud.aravanta.tech/aravanta.py', 'aravanta.py')" && python aravanta.py status
+python -c "import urllib.request; urllib.request.urlretrieve('https://acos.yashbaviskar.me/aravanta.py', 'aravanta.py')" && python aravanta.py status
 ```
 
 ---
@@ -45,7 +45,7 @@ aravanta status
 # |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
 # +─────────────────────────────────────────────────────────────+
 #   Control Plane:   HEALTHY
-#   Active Backend:  https://arv-backend.vercel.app
+#   Active Backend:  https://acos-api.yashbaviskar.me
 #   Primary Region:  arv-us-east-1 (N. Virginia Edge)
 ```
 
@@ -108,7 +108,7 @@ aravanta project create --name staging-environment
 ### Automation & CI/CD Non-Interactive Mode
 ```bash
 export ARAVANTA_TOKEN="your-api-token"
-export ARAVANTA_API_URL="https://arv-backend.vercel.app"
+export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
 
 # Output structured JSON for jq / pipelines
 aravanta compute list --output json

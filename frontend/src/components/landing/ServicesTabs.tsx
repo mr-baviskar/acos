@@ -43,7 +43,7 @@ const SERVICES: ServiceModule[] = [
     resultBlock: {
       id: 'arv-compute-98412',
       status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://api.aravanta.cloud/v1/compute',
+      endpoint: 'https://acos-api.yashbaviskar.me/v1/compute',
     },
   },
   {
@@ -66,7 +66,7 @@ const SERVICES: ServiceModule[] = [
     resultBlock: {
       id: 'arv-kube-77201',
       status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://api.aravanta.cloud/v1/kube',
+      endpoint: 'https://acos-api.yashbaviskar.me/v1/kube',
     },
   },
   {
@@ -89,7 +89,7 @@ const SERVICES: ServiceModule[] = [
     resultBlock: {
       id: 'arv-storage-34501',
       status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://api.aravanta.cloud/v1/storage',
+      endpoint: 'https://acos-api.yashbaviskar.me/v1/storage',
     },
   },
   {
@@ -112,7 +112,7 @@ const SERVICES: ServiceModule[] = [
     resultBlock: {
       id: 'arv-db-56180',
       status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://api.aravanta.cloud/v1/db',
+      endpoint: 'https://acos-api.yashbaviskar.me/v1/db',
     },
   },
 ];

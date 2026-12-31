@@ -1,7 +1,7 @@
 # Aravanta Cloud OS CLI — Windows 1-Line Installer
 # Supported Invocation:
-#   irm https://aravantacos.vercel.app/install.ps1 | iex
-#   curl.exe -fsSL https://aravantacos.vercel.app/install.ps1 | iex
+#   irm https://acos.yashbaviskar.me/install.ps1 | iex
+#   curl.exe -fsSL https://acos.yashbaviskar.me/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
 
@@ -44,8 +44,8 @@ $aravantaPs1 = Join-Path $binDir "aravanta.ps1"
 # 3. Unpack CLI engine
 $downloaded = $false
 $sources = @(
-    "https://aravantacloud.aravanta.tech/aravanta.py",
-    "https://aravantacos.vercel.app/aravanta.py",
+    "https://acos.yashbaviskar.me/aravanta.py",
+    "https://acos.yashbaviskar.me/aravanta.py",
     "https://raw.githubusercontent.com/yashbaviskar15/acos/main/cli/aravanta.py"
 )
 

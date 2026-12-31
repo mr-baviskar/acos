@@ -20,7 +20,7 @@ VERSION = "2.0.0"
 CONFIG_DIR = Path.home() / ".aravanta"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
-DEFAULT_API_URL = "https://arv-backend.vercel.app"
+DEFAULT_API_URL = "https://acos-api.yashbaviskar.me"
 
 # ─── Color & Formatting Helpers ──────────────────────────────────────────────
 

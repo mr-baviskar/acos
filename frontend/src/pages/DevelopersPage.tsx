@@ -44,7 +44,7 @@ const quickstartSteps = [
     step: '02',
     title: 'Install the CLI',
     body: 'Install the standalone Aravanta CLI (aravanta) globally via 1-line installer for Windows, macOS, or Linux. Operates directly against the control plane REST API with zero repo dependencies.',
-    tip: 'Windows: [Net.ServicePointManager]::SecurityProtocol = 3072; irm https://aravantacloud.aravanta.tech/install.ps1 | iex | macOS/Linux: curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash',
+    tip: 'Windows: [Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex | macOS/Linux: curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
   },
   {
     step: '03',
@@ -236,10 +236,10 @@ export const DevelopersPage: React.FC<PageProps> = ({
                   language="bash"
                   code={`# 1. Install Globally (No repository dependency)
 # Windows (PowerShell):
-[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://aravantacloud.aravanta.tech/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex
 
 # macOS & Linux (Terminal):
-curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash
+curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
 
 # 2. Check connection & platform status
 aravanta status
@@ -386,7 +386,7 @@ output "web_ips" {
                       </div>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <a
-                          href="https://arv-backend.vercel.app/docs"
+                          href="https://acos-api.yashbaviskar.me/docs"
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 text-sm font-bold text-brandGold-600 dark:text-brandGold-400 hover:underline"
@@ -394,7 +394,7 @@ output "web_ips" {
                           <ExternalLink className="w-4 h-4" /> Swagger UI
                         </a>
                         <a
-                          href="https://arv-backend.vercel.app/docs/openapi.json"
+                          href="https://acos-api.yashbaviskar.me/docs/openapi.json"
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200 hover:underline"

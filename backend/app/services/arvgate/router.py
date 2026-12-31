@@ -367,13 +367,13 @@ def get_workspace_members(
 
 def _detect_frontend_base(request: Request) -> str:
     origin = request.headers.get("origin") or request.headers.get("referer") or ""
-    if "aravanta.tech" in origin:
-        return "https://aravantacloud.aravanta.tech"
+    if "acos.yashbaviskar.me" in origin:
+        return "https://acos.yashbaviskar.me"
     if "vercel.app" in origin:
-        return "https://aravantacos.vercel.app"
+        return "https://acos.yashbaviskar.me"
     if "localhost" in origin or "127.0.0.1" in origin:
         return "http://localhost:3000"
-    return os.environ.get("FRONTEND_URL", "https://aravantacloud.aravanta.tech")
+    return os.environ.get("FRONTEND_URL", "https://acos.yashbaviskar.me")
 
 @router.post("/workspace/members/invite")
 def invite_workspace_member(

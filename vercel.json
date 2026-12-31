@@ -7,19 +7,19 @@
   "rewrites": [
     {
       "source": "/api/:match*",
-      "destination": "https://arv-backend.vercel.app/api/:match*"
+      "destination": "https://acos-api.yashbaviskar.me/api/:match*"
     },
     {
       "source": "/health",
-      "destination": "https://arv-backend.vercel.app/health"
+      "destination": "https://acos-api.yashbaviskar.me/health"
     },
     {
       "source": "/docs",
-      "destination": "https://arv-backend.vercel.app/docs"
+      "destination": "https://acos-api.yashbaviskar.me/docs"
     },
     {
       "source": "/openapi.json",
-      "destination": "https://arv-backend.vercel.app/openapi.json"
+      "destination": "https://acos-api.yashbaviskar.me/openapi.json"
     },
     {
       "source": "/(.*)",

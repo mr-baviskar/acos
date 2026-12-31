@@ -264,7 +264,7 @@ def seed_database():
                     strategy="RollingUpdate",
                     image="aravanta/api-gateway:v2.4.1",
                     repository="github.com/aravanta/acos-gateway",
-                    endpoints='["https://api.aravanta.cloud", "https://arv-backend.vercel.app"]',
+                    endpoints='["https://acos-api.yashbaviskar.me", "https://acos-api.yashbaviskar.me"]',
                     ports="[8000, 443]",
                     env_vars='{"NODE_ENV": "production", "LOG_LEVEL": "info"}'
                 ),
@@ -288,9 +288,9 @@ def seed_database():
                     strategy="Canary",
                     image="aravanta/web-console:v1.5.2",
                     repository="github.com/aravanta/acos-frontend",
-                    endpoints='["https://aravantacos.vercel.app"]',
+                    endpoints='["https://acos.yashbaviskar.me"]',
                     ports="[3000, 80]",
-                    env_vars='{"VITE_API_URL": "https://arv-backend.vercel.app"}'
+                    env_vars='{"VITE_API_URL": "https://acos-api.yashbaviskar.me"}'
                 ),
             ])
 

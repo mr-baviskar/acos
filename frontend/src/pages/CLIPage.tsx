@@ -32,7 +32,7 @@ const WELCOME_HEADER_DESKTOP = `
  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝
  ──────────────────────────────────────────────────────────────────────────
  Aravanta Cloud OS — Production Web Terminal & API Console
- Active Backend : https://arv-backend.vercel.app
+ Active Backend : https://acos-api.yashbaviskar.me
  Default Region : arv-us-east-1
  Real API Mode  : Connected directly to Control Plane REST API
  ──────────────────────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ const WELCOME_HEADER_MOBILE = `
 ========================================
  ARAVANTA CLOUD OS — WEB TERMINAL
 ========================================
- Backend : https://arv-backend.vercel.app
+ Backend : https://acos-api.yashbaviskar.me
  Region  : arv-us-east-1 (N. Virginia)
  Status  : LIVE CONTROL PLANE CONNECTED
 ========================================
@@ -78,7 +78,7 @@ export const CLIPage: React.FC<CLIPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://aravantacloud.aravanta.tech';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://acos.yashbaviskar.me';
   const [currentDir, setCurrentDir] = useState('~');
   const [selectedOS, setSelectedOS] = useState<'windows' | 'mac' | 'linux'>('windows');
 
@@ -184,7 +184,7 @@ Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
         `ROLE=${role}`,
         `HOME=/home/${username}`,
         `SHELL=/bin/aravanta-sh`,
-        `ARAVANTA_API=https://arv-backend.vercel.app`,
+        `ARAVANTA_API=https://acos-api.yashbaviskar.me`,
         `ARAVANTA_REGION=arv-us-east-1`,
         `ARAVANTA_PLATFORM=CloudOS-v1.0.0`,
         `AUTH_STATUS=${token ? 'AUTHENTICATED' : 'ANONYMOUS'}`
@@ -212,7 +212,7 @@ Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
         return;
       }
       if (target === 'cloud-config.yaml') {
-        pushLog(cmd, 'platform: Aravanta Cloud OS\nversion: 1.0.0\nendpoint: https://arv-backend.vercel.app\ndefault_region: arv-us-east-1');
+        pushLog(cmd, 'platform: Aravanta Cloud OS\nversion: 1.0.0\nendpoint: https://acos-api.yashbaviskar.me\ndefault_region: arv-us-east-1');
       } else if (target === 'README.md') {
         pushLog(cmd, '# Aravanta Cloud OS\nFirst-class, API-driven Cloud Platform.\nRun "aravanta compute list" to explore instances.');
       } else {
@@ -244,7 +244,7 @@ Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
 |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
 +─────────────────────────────────────────────────────────────+
   Control Plane:   ${health?.status || 'HEALTHY'} (latency: ${lat}ms)
-  Active Backend:  https://arv-backend.vercel.app
+  Active Backend:  https://acos-api.yashbaviskar.me
   Primary Region:  arv-us-east-1 (N. Virginia Edge)
   Session User:    ${user?.email || username} [${role}]
   Account ID:      ${user?.account_id || 'ARV-ACC-1008B1'}
@@ -273,7 +273,7 @@ Identity:
   Role:         ${role}
   Account ID:   ${user?.account_id || 'ARV-ACC-1008B1'}
   Workspace:    ${user?.workspace_name || 'Production'}
-  Active API:   https://arv-backend.vercel.app`;
+  Active API:   https://acos-api.yashbaviskar.me`;
         pushLog(cmd, out.trim());
       } else if (norm === 'org list' || norm === 'orgs') {
         try {
@@ -904,7 +904,7 @@ aravanta compute create --name prod-api-01 --cpu 2 --ram 4096`}
                     <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
 {`# Provide token in environment without interactive prompt
 export ARAVANTA_TOKEN="${token || 'YOUR_ARAVANTA_TOKEN'}"
-export ARAVANTA_API_URL="https://arv-backend.vercel.app"
+export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
 
 # Output structured JSON for automation scripts
 aravanta compute list --output json

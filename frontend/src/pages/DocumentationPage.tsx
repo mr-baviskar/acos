@@ -206,7 +206,7 @@ arv resource list --type compute --output table`,
         tip: 'Set ARAVANTA_TOKEN and ARAVANTA_API_URL in CI repository secrets.',
         code: `# Provide token in environment without interactive prompt
 export ARAVANTA_TOKEN="arv_sec_live_948f2b7a"
-export ARAVANTA_API_URL="https://arv-backend.vercel.app"
+export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
 
 # Query resources headlessly
 arv compute list --output json | jq '.[] | {id: .id, status: .status}'`,
@@ -304,7 +304,7 @@ arv compute create \\
 arv compute connect prod-api-gateway
 
 # Or open browser web terminal directly:
-# Navigate to: https://aravantacloud.aravanta.tech/console -> Compute -> Terminal`,
+# Navigate to: https://acos.yashbaviskar.me/console -> Compute -> Terminal`,
         lang: 'bash',
       },
     ],
@@ -552,10 +552,10 @@ arv monitor query --expr 'avg(rate(container_cpu_usage_seconds_total[5m])) * 100
         title: 'Cross-Platform Installation',
         body: 'Install the native arv CLI on Windows, macOS, or Linux with zero external dependencies.',
         code: `# Windows (PowerShell):
-[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://aravantacloud.aravanta.tech/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex
 
 # Linux & macOS (bash):
-curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash`,
+curl -fsSL https://acos.yashbaviskar.me/install.sh | bash`,
         lang: 'bash',
       },
       {
@@ -595,7 +595,7 @@ curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash`,
 
 provider "aravanta" {
   region       = "ap-south-1"
-  api_endpoint = "https://arv-backend.vercel.app/api/v1"
+  api_endpoint = "https://acos-api.yashbaviskar.me/api/v1"
 }
 
 resource "aravanta_compute_instance" "api_gateway" {
@@ -647,9 +647,9 @@ print(f"Created bucket: {bucket.arn}")`,
       {
         id: 'rest-auth',
         title: 'Authentication & Base URL',
-        body: 'All API requests must target https://arv-backend.vercel.app/api/v1 and include the Authorization: Bearer {token} header.',
+        body: 'All API requests must target https://acos-api.yashbaviskar.me/api/v1 and include the Authorization: Bearer {token} header.',
         code: `# Authenticate and retrieve bearer token
-curl -X POST "https://arv-backend.vercel.app/api/v1/auth/login" \\
+curl -X POST "https://acos-api.yashbaviskar.me/api/v1/auth/login" \\
   -H "Content-Type: application/json" \\
   -d '{"email":"admin@enterprise.in","password":"SecurePassword123!"}'`,
         lang: 'bash',
@@ -659,8 +659,8 @@ curl -X POST "https://arv-backend.vercel.app/api/v1/auth/login" \\
         title: 'Interactive Swagger UI Documentation',
         body: 'Explore all 40+ endpoints interactively, view request/response schemas, and execute test requests in your browser.',
         bullets: [
-          'Swagger UI: https://arv-backend.vercel.app/docs',
-          'OpenAPI 3.1 JSON Schema: https://arv-backend.vercel.app/api/v1/openapi.json',
+          'Swagger UI: https://acos-api.yashbaviskar.me/docs',
+          'OpenAPI 3.1 JSON Schema: https://acos-api.yashbaviskar.me/api/v1/openapi.json',
         ],
       },
     ],

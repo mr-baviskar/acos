@@ -1,6 +1,6 @@
 /**
  * Aravanta CloudOS Centralized API Client
- * - Backend:          https://arv-backend.vercel.app  (overridable via VITE_API_URL)
+ * - Backend:          https://acos-api.yashbaviskar.me  (overridable via VITE_API_URL)
  * - Auto-prefixes paths with /api/v1
  * - Preserves Bearer token (param > localStorage)
  * - 15s timeout, 2 retries with exponential backoff on network/5xx
@@ -8,7 +8,7 @@
  *   (info-disclosure hardening: never show raw URLs / Vercel IDs / stack traces to users.)
  */
 
-const DEFAULT_BACKEND = 'https://arv-backend.vercel.app';
+const DEFAULT_BACKEND = 'https://acos-api.yashbaviskar.me';
 const envApiUrl = (import.meta.env.VITE_API_URL || '').trim();
 
 export function getApiBaseUrl(): string {

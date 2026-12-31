@@ -18,9 +18,7 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     BACKEND_CORS_ORIGINS: str = (
-        "https://aravantacloud.aravanta.tech,"
-        "https://aravantacos.vercel.app,"
-        "https://arv-frontend.vercel.app,"
+        "https://acos.yashbaviskar.me,"
         "http://localhost:5173,"
         "http://localhost:3000,"
         "http://localhost:4173,"

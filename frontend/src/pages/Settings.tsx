@@ -103,7 +103,7 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
                 <p className="text-[11px] text-slate-500">FastAPI interactive documentation</p>
               </div>
               <a 
-                href="https://arv-backend.vercel.app/docs" 
+                href="https://acos-api.yashbaviskar.me/docs"
                 target="_blank" 
                 rel="noreferrer"
                 className="px-3 py-1.5 bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-lg font-bold hover:bg-blue-100 transition-colors flex items-center gap-1"
@@ -118,7 +118,7 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
                 <p className="text-[11px] text-slate-500">Live Prometheus scrape target</p>
               </div>
               <a 
-                href="https://arv-backend.vercel.app/metrics" 
+                href="https://acos-api.yashbaviskar.me/metrics"
                 target="_blank" 
                 rel="noreferrer"
                 className="px-3 py-1.5 bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-lg font-bold hover:bg-blue-100 transition-colors flex items-center gap-1"
@@ -133,7 +133,7 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
                 <p className="text-[11px] text-slate-500">Synthetic health check endpoint</p>
               </div>
               <a 
-                href="https://arv-backend.vercel.app/api/v1/health" 
+                href="https://acos-api.yashbaviskar.me/api/v1/health"
                 target="_blank" 
                 rel="noreferrer"
                 className="px-3 py-1.5 bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-lg font-bold hover:bg-blue-100 transition-colors flex items-center gap-1"

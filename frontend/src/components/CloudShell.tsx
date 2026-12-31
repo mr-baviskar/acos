@@ -29,14 +29,14 @@ const WELCOME_BANNER = `
  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝
  ──────────────────────────────────────────────────────────────────────────
  Aravanta Cloud OS — Interactive Cloud Shell v1.0.0
- Backend: https://arv-backend.vercel.app | Region: arv-us-east-1
+ Backend: https://acos-api.yashbaviskar.me | Region: arv-us-east-1
  Works seamlessly across Windows, macOS, Linux, and Cloud Web Console.
  Type 'help' for available commands or click quick actions below.
  ──────────────────────────────────────────────────────────────────────────`;
 
 const VIRTUAL_FS: Record<string, string> = {
   'README.md': `# Aravanta Cloud OS\nFirst-class, API-driven Cloud Platform.\nRun 'aravanta --help' or 'help' to explore cloud resources.`,
-  'cloud-config.yaml': `platform: Aravanta Cloud OS\nversion: 1.0.0\nendpoint: https://arv-backend.vercel.app\ndefault_region: arv-us-east-1\nauto_scaling: enabled`,
+  'cloud-config.yaml': `platform: Aravanta Cloud OS\nversion: 1.0.0\nendpoint: https://acos-api.yashbaviskar.me\ndefault_region: arv-us-east-1\nauto_scaling: enabled`,
   'deploy.sh': `#!/bin/bash\n# Deploy sample cloud instance\naravanta compute create web-prod-01 --cpu 4 --memory 16384\necho "Deployment initiated."`,
 };
 
@@ -160,7 +160,7 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
         `ROLE=${roleName}`,
         `HOME=/home/${username}`,
         `SHELL=/bin/aravanta-sh`,
-        `ARAVANTA_API=https://arv-backend.vercel.app`,
+        `ARAVANTA_API=https://acos-api.yashbaviskar.me`,
         `ARAVANTA_REGION=arv-us-east-1`,
         `ARAVANTA_PLATFORM=CloudOS-v1.0.0`,
         `AUTH_STATUS=${token ? 'AUTHENTICATED' : 'ANONYMOUS'}`
@@ -213,7 +213,7 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
         await apiFetch('/health', { skipRetry: true });
         const delta = Date.now() - t0;
         setPingLatency(delta);
-        pushOutput(cmd, `PING arv-backend.vercel.app (64.29.17.131): 56 data bytes\n64 bytes from arv-backend.vercel.app: icmp_seq=1 ttl=56 time=${delta}ms\n--- arv-backend.vercel.app ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time ${delta}ms`);
+        pushOutput(cmd, `PING acos-api.yashbaviskar.me (64.29.17.131): 56 data bytes\n64 bytes from acos-api.yashbaviskar.me: icmp_seq=1 ttl=56 time=${delta}ms\n--- acos-api.yashbaviskar.me ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time ${delta}ms`);
       } catch {
         pushOutput(cmd, 'ping: sendto: Host unreachable. Please check network connection.', true);
       } finally {
@@ -238,7 +238,7 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
 |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
 +─────────────────────────────────────────────────────────────+
   Control Plane:   ${health?.status || 'ONLINE'} (latency: ${lat}ms)
-  Active Backend:  https://arv-backend.vercel.app
+  Active Backend:  https://acos-api.yashbaviskar.me
   Primary Region:  arv-us-east-1 (N. Virginia Edge)
   Session User:    ${user?.email || username} [${roleName}]
   Account ID:      ${user?.account_id || 'ARV-ACC-1008B1'}
@@ -274,7 +274,7 @@ Identity:
   Role:         ${profile?.role || roleName}
   Account ID:   ${profile?.account_id || 'ARV-ACC-1008B1'}
   Workspace:    ${profile?.workspace_name || 'Default Production'}
-  Active API:   https://arv-backend.vercel.app`;
+  Active API:   https://acos-api.yashbaviskar.me`;
         pushOutput(cmd, out.trim());
       }
 
@@ -523,7 +523,7 @@ Identity:
               API ONLINE
             </span>
             <span className="text-slate-600">|</span>
-            <span>arv-backend.vercel.app</span>
+            <span>acos-api.yashbaviskar.me</span>
             {pingLatency !== null && (
               <>
                 <span className="text-slate-600">|</span>

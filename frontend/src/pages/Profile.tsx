@@ -513,7 +513,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
   };
 
   const handleCopyInviteLink = (linkToCopy?: string) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://aravantacloud.aravanta.tech';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://acos.yashbaviskar.me';
     const text = linkToCopy || lastInviteLink || `${origin}/join?ws=${user?.workspace_id || 'ws-aravanta'}`;
     navigator.clipboard.writeText(text);
     setCopiedInviteLink(true);
@@ -571,7 +571,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
         return [...prev, memberObj];
       });
 
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://aravantacloud.aravanta.tech';
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://acos.yashbaviskar.me';
       const inviteLink = res.invite_link || `${origin}/join?ws=${user?.workspace_id || 'ws-prod'}&email=${encodeURIComponent(emailClean)}`;
       setLastInviteLink(inviteLink);
       setInviteSuccessMsg(res.message || `Invitation successfully sent to ${emailClean} as ${inviteRole}.`);

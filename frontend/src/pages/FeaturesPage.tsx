@@ -97,7 +97,7 @@ const servicesData: ServiceDefinition[] = [
     type    = "nvme-ssd"
   }
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/compute/instances" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/compute/instances" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"name":"api-worker-01","instance_type":"c3.2xlarge","region":"ap-south-1"}'`,
@@ -135,7 +135,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   node_count  = 3
   region      = "ap-south-1"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/kubernetes/clusters" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/kubernetes/clusters" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"name":"prod-cluster-01","version":"1.30","node_count":3}'`,
       sdk: `const cluster = await arv.k8s.clusters.create({
@@ -174,7 +174,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   handler    = "main.handler"
   memory_mb  = 512
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/functions" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/functions" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"name":"image-resizer","runtime":"python3.11","handler":"main.handler"}'`,
       sdk: `await arv.functions.deploy({
@@ -211,7 +211,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   ttl_mins = 30
   git_ref  = "refs/pull/412/head"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/sandbox/spawn" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/sandbox/spawn" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"template":"nodejs-e2e","ttl_minutes":30}'`,
       sdk: `const sandbox = await arv.sandbox.spawn({
@@ -248,7 +248,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   strategy = "canary"
   slices   = [25, 50, 100]
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/cicd/deploy" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/cicd/deploy" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"app":"web-frontend","tag":"v2.4.0","strategy":"canary"}'`,
       sdk: `await arv.cicd.triggerRollout({
@@ -287,7 +287,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   versioning    = true
   region        = "ap-south-1"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/storage/buckets" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/storage/buckets" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"name":"arv-media-assets","tier":"standard","versioning":true}'`,
       sdk: `await arv.storage.buckets.create({
@@ -327,7 +327,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   storage_gb  = 200
   enable_pitr = true
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/database/clusters" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/database/clusters" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"engine":"postgres16","name":"user-service-db","nodes":3}'`,
       sdk: `const db = await arv.database.create({
@@ -364,7 +364,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   schedule  = "cron(0 2 * * ? *)"
   retention = "30d"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/backups" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/backups" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"target_id":"cmp_7f3da1b2","retention_days":30}'`,
       sdk: `await arv.backups.schedule({
@@ -400,7 +400,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   cidr_block = "10.0.0.0/16"
   region     = "ap-south-1"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/networking/vpcs" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/networking/vpcs" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"name":"prod-vpc-01","cidr":"10.0.0.0/16"}'`,
       sdk: `const vpc = await arv.networking.vpcs.create({
@@ -437,7 +437,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   type = "APPLICATION"
   port = 443
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/networking/load-balancers" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/networking/load-balancers" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"name":"api-edge-lb","type":"L7","port":443}'`,
       sdk: `await arv.networking.loadBalancers.create({
@@ -478,7 +478,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   records   = ["103.21.244.10"]
   ttl       = 60
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/networking/dns/records" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/networking/dns/records" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"zone":"aravantacloud.in","type":"A","name":"api","value":"103.21.244.10"}'`,
       sdk: `await arv.dns.setRecord({
@@ -515,7 +515,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   retention_hours    = 72
   partitions         = 6
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/events/publish" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/events/publish" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"topic":"order.created","payload":{"order_id":"ord_9901"}}'`,
       sdk: `await arv.events.publish({
@@ -551,7 +551,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   role        = "Operator"
   require_mfa = true
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/iam/invites" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/iam/invites" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"email":"engineer@company.in","role":"Operator"}'`,
       sdk: `await arv.iam.inviteUser({
@@ -588,7 +588,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   value       = var.stripe_key
   rotate_days = 90
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/vault/secrets" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/vault/secrets" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"key":"STRIPE_SECRET_KEY","value":"sk_live_9981a8"}'`,
       sdk: `await arv.vault.setSecret({
@@ -624,7 +624,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   sovereign_region  = "ap-south-1"
   enforce_immutable = true
 }`,
-      rest: `curl -X GET "https://arv-backend.vercel.app/api/v1/compliance/reports/dpdpa" \\
+      rest: `curl -X GET "https://acos-api.yashbaviskar.me/api/v1/compliance/reports/dpdpa" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN"`,
       sdk: `const report = await arv.compliance.generateReport({
   standard: 'DPDPA_2023',
@@ -659,7 +659,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   metric    = "http_5xx_rate"
   threshold = 0.01
 }`,
-      rest: `curl -X GET "https://arv-backend.vercel.app/api/v1/observability/metrics?service=api-gateway" \\
+      rest: `curl -X GET "https://acos-api.yashbaviskar.me/api/v1/observability/metrics?service=api-gateway" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN"`,
       sdk: `const metrics = await arv.watch.getMetrics({
   service: 'api-gateway',
@@ -694,7 +694,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   target      = 0.999
   latency_p95 = "120ms"
 }`,
-      rest: `curl -X POST "https://arv-backend.vercel.app/api/v1/pulse/incidents" \\
+      rest: `curl -X POST "https://acos-api.yashbaviskar.me/api/v1/pulse/incidents" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -d '{"title":"P1 Outage","severity":"critical"}'`,
       sdk: `await arv.pulse.createIncident({
@@ -729,7 +729,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
   alert_at_pct = 80
   notify_slack = true
 }`,
-      rest: `curl -X GET "https://arv-backend.vercel.app/api/v1/billing/breakdown" \\
+      rest: `curl -X GET "https://acos-api.yashbaviskar.me/api/v1/billing/breakdown" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN"`,
       sdk: `const cost = await arv.costiq.getCurrentMonthSpend();
 console.log(\`Current spend: ₹\${cost.total_inr}\`);`,

@@ -157,7 +157,7 @@ terraform {
 
 provider "aravanta" {
   region       = "ap-south-1" # Mumbai Sovereign Hub
-  api_endpoint = "https://arv-backend.vercel.app/api/v1"
+  api_endpoint = "https://acos-api.yashbaviskar.me/api/v1"
 }
 
 resource "aravanta_compute_instance" "prod_gateway" {
@@ -177,10 +177,10 @@ resource "aravanta_compute_instance" "prod_gateway" {
     title: 'arv CLI v2.4 (Native Binary)',
     code: `# Install Aravanta CLI v2.4 (Zero External Dependencies)
 # Windows (PowerShell):
-irm https://aravantacloud.aravanta.tech/install.ps1 | iex
+irm https://acos.yashbaviskar.me/install.ps1 | iex
 
 # Linux & macOS:
-curl -fsSL https://aravantacloud.aravanta.tech/install.sh | bash
+curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
 
 # Authenticate & Launch Managed Kubernetes Node Pool
 arv auth login --account ARV-ACC-891044
@@ -211,12 +211,12 @@ print(f"Bucket provisioned: {bucket.arn} [DPDPA 2023 Compliant]")`,
     lang: 'bash',
     title: 'cURL / OpenAPI 3.1 REST Endpoints',
     code: `# Authenticate against Sovereign Control Plane
-curl -X POST "https://arv-backend.vercel.app/api/v1/auth/login" \\
+curl -X POST "https://acos-api.yashbaviskar.me/api/v1/auth/login" \\
   -H "Content-Type: application/json" \\
   -d '{"email":"admin@enterprise.in","password":"SecurePassword123!"}'
 
 # Provision High-Performance Compute Instance
-curl -X POST "https://arv-backend.vercel.app/api/v1/compute/instances" \\
+curl -X POST "https://acos-api.yashbaviskar.me/api/v1/compute/instances" \\
   -H "Authorization: Bearer $ARAVANTA_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{

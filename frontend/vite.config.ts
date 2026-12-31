@@ -8,7 +8,7 @@ export default defineConfig({
     host: '0.0.0.0',
     proxy: {
       '/api': {
-        target: 'https://arv-backend.vercel.app',
+        target: 'https://acos-api.yashbaviskar.me',
         changeOrigin: true,
         secure: true
       }
