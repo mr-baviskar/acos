@@ -66,7 +66,8 @@ def test_compute_instance_creation_without_provider(client):
         "name": "web-prod-01",
         "instance_type": "arv.medium",
         "region": "arv-us-east-1",
-        "disk_gb": 50
+        "disk_gb": 50,
+        "provider": "AWS"
     })
     assert res.status_code == 201
     data = res.json()
@@ -81,7 +82,8 @@ def test_compute_actions_blocked_on_unprovisioned(client):
     """Start, stop, reboot must fail on unprovisioned instances."""
     res = client.post("/api/v1/compute/instances", json={
         "name": "unprov-vm",
-        "instance_type": "arv.small"
+        "instance_type": "arv.small",
+        "provider": "AWS"
     })
     inst_id = res.json()["id"]
 
@@ -93,7 +95,7 @@ def test_compute_actions_blocked_on_unprovisioned(client):
 
 def test_compute_connect_blocked_without_public_ip(client):
     """Connect endpoint must honestly state connectable=False when no public IP is allocated."""
-    res = client.post("/api/v1/compute/instances", json={"name": "no-ip-vm"})
+    res = client.post("/api/v1/compute/instances", json={"name": "no-ip-vm", "provider": "AWS"})
     inst_id = res.json()["id"]
 
     conn_res = client.get(f"/api/v1/compute/instances/{inst_id}/connect")
