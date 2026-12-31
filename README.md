@@ -1,140 +1,135 @@
 # Aravanta CloudOS
 
-**Self-Service Cloud Operations Platform**
+Aravanta CloudOS is a cloud operations project with a React dashboard, a FastAPI control-plane API, and a cross-platform `aravanta` CLI. The repository also contains service-specific verification notes and deployment/operations configuration.
 
-A full-stack cloud operations platform built with React + TypeScript (frontend) and Python FastAPI + SQLAlchemy + PostgreSQL (backend), deployed serverless on Vercel. Designed for infrastructure management, deployment automation, observability, incident response, security governance, and FinOps cost analytics.
+## Configured URLs
 
-| | Link |
+| Component | URL |
 |---|---|
-| Frontend | https://acos.yashbaviskar.me |
-| Backend API | https://acos-api.yashbaviskar.me/ |
-| API Docs (Swagger) | https://acos-api.yashbaviskar.me/docs |
+| Dashboard | https://acos.yashbaviskar.me |
+| Backend API | https://acos-api.yashbaviskar.me |
+| API documentation | https://acos-api.yashbaviskar.me/docs |
 
----
+These are the URLs configured by the project. A URL or registry record alone does not establish that a provider-backed resource exists. See [`docs/verification/`](docs/verification/) for service evidence and verification status.
 
-## Architecture Overview
+## Architecture
 
-```mermaid
-graph TB
-    Browser["Browser Client (React 18 SPA)"]
-    CDN["Vercel CDN / Edge Network (Reverse Proxy Rewrite)"]
-    API["FastAPI Backend (Vercel Serverless Python 3.11)"]
-    DB["Managed PostgreSQL (Neon / Supabase / AWS RDS)"]
-    Storage["S3-Compatible Object Storage (Supabase Storage)"]
-    Prometheus["Prometheus Telemetry (/metrics ASGI)"]
-
-    Browser --> CDN
-    CDN -->|"/api/v1/*"| API
-    API --> DB
-    API --> Storage
-    API --> Prometheus
+```text
+Browser
+  └── React + TypeScript dashboard (Vite)
+       └── /api requests → FastAPI application
+                            ├── API service modules
+                            ├── SQLAlchemy
+                            └── SQLite for local development or configured PostgreSQL
 ```
 
-> **Note on Infrastructure:** The live platform is deployed serverless on Vercel with PostgreSQL. The `terraform/` and `kubernetes/` directories in this repository represent the **target / reference architecture** for self-hosted or dedicated multi-region deployments.
+The backend is one FastAPI application that includes modular service routers; the service folders are not separate processes by default. The dashboard's Vite development proxy is currently configured to send `/api` requests to the configured backend URL. To test the dashboard against a local API, point the proxy in [`frontend/vite.config.ts`](frontend/vite.config.ts) at `http://localhost:8000`.
 
----
+## Repository layout
 
-## Tech Stack
-
-| Layer | Technology |
+| Path | Contents |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, TailwindCSS, Recharts, Lucide Icons |
-| Backend | Python 3.11+, FastAPI, SQLAlchemy 2.0 (Sync engine + Connection Pooling), Pydantic v2 |
-| Database | PostgreSQL (production) / SQLite (`data/` fallback for local dev) |
-| Storage | Supabase Storage (S3-compatible object storage) |
-| Security & Auth | HS256 JWT, bcrypt password hashing, TOTP MFA, Server-enforced RBAC, Role Hierarchy |
-| Deployment | Vercel Serverless (Catch-all proxy rewrite `frontend/vercel.json` → backend ASGI) |
-| Telemetry | Prometheus client metrics (`/metrics`), eBPF & Envoy Canary integration stubs |
+| [`frontend/`](frontend/) | React, TypeScript, and Vite dashboard |
+| [`backend/`](backend/) | FastAPI application, service modules, database models, and tests |
+| [`cli/`](cli/) | Cross-platform `aravanta` CLI and user guide |
+| [`scripts/`](scripts/) | Operator and maintenance scripts |
+| [`docs/verification/`](docs/verification/) | Service-specific verification evidence |
+| [`terraform/`](terraform/) | Terraform configuration and modules |
+| [`kubernetes/`](kubernetes/) | Kubernetes and Helm configuration |
+| [`docker/`](docker/) | Docker-related configuration |
+| [`monitoring/`](monitoring/) | Monitoring configuration |
 
----
+The backend includes modules for identity, compute, Kubernetes, databases, storage, registry, networking, DNS, edge, CI/CD, operations, observability, governance, billing, community, and the control plane. Their implementation and provider-backed capabilities vary; consult the corresponding verification document before treating an operation as live.
 
-## Security Model & Token Architecture
+## Local development
 
-- **Server-Controlled Authorization:** Roles (`SuperAdmin`, `Admin`, `Operator`, `Developer`, `Viewer`) are exclusively assigned and verified by the server database. Client payloads attempting to supply `role`, `permissions`, or `scopes` are strictly rejected at the schema validation boundary.
-- **JWT Storage & XSS Mitigation:** Access tokens are currently stored in `localStorage` for cross-origin proxy ergonomics with Vercel. XSS risk is mitigated through HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block`, `Referrer-Policy: strict-origin-when-cross-origin`), output sanitization across user-generated content (community posts/comments), and server-side token revocation tracking.
-- **Rate Limiting:** Sliding-window IP and account rate limiting across sensitive endpoints (login, MFA verification, password reset).
+### Requirements
 
----
-
-## Core Cloud OS Services
-
-| Service | Prefix | Purpose |
-|---|---|---|
-| `arvgate` | `/api/v1/auth` | Identity, authentication, TOTP MFA, workspace RBAC, and audit trails |
-| `arvoperations` | `/api/v1/operations` | Applications, deployments, container pods, incident command war room, runbook automations, and backups |
-| `arvwatch` | `/api/v1/watch` | Observability, metric timeseries, telemetry, alerts, and live log exploration |
-| `arvai` | `/api/v1/ai` | Read-only AI SRE Copilot with mutation guardrails and Root Cause Analysis (RCA) scaffold |
-| `arvcompute` | `/api/v1/compute` | Virtual machine instances, rightsizing, and non-prod auto-suspend |
-| `arvkube` | `/api/v1/kube` | Managed Kubernetes clusters, node pools, CNI networking, and workload pods |
-| `arvstore` | `/api/v1/store` | Object storage buckets, file objects, and predictable egress tracking |
-| `arvdb` | `/api/v1/db` | Managed PostgreSQL and Redis database instances with environment-aware sizing |
-| `arvedge` | `/api/v1/edge` | Edge routing, custom domains, CDN caching, and SSL certificates |
-| `arvcicd` | `/api/v1/cicd` | CI/CD build pipelines, releases, and Envoy canary traffic splitters |
-| `arvbilling` | `/api/v1/billing` | Invoicing, payment methods, and usage metering |
-| `arvcostiq` | `/api/v1/costiq` | FinOps real-time cost anomaly detection and budget forecasting |
-| `arvguard` | `/api/v1/guard` | Cloud compliance scoring (SOC2, ISO27001, HIPAA) and policy enforcement |
-| `arvpulse` | `/api/v1/pulse` | Predictive telemetry, systemic health index, and proactive incident forecasting |
-| `arvsandbox` | `/api/v1/sandbox` | Ephemeral isolated environments with auto-expiration |
-| `arvcommunity` | `/api/v1/community` | Engineering knowledge sharing, architecture posts, and peer discussions |
-
----
-
-## Local Development Setup
-
-### Prerequisites
-
-- Node.js 18+
-- Python 3.11+
-- PostgreSQL (or local SQLite auto-fallback)
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Runs on http://localhost:5173
+- Python 3.11 or newer
+- Node.js and npm
+- PostgreSQL only if you choose PostgreSQL for local development; SQLite can be used locally
 
 ### Backend
 
+From the repository root:
+
 ```bash
 cd backend
-python -m venv venv
-# Windows:
-.\venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
+python -m venv .venv
+```
 
-pip install -r requirements.txt
+Activate the environment:
+
+```bash
+# macOS / Linux
+source .venv/bin/activate
+
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+```
+
+Install dependencies and configure the backend:
+
+```bash
+python -m pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and set SECRET_KEY (min 32 chars)
+python -c "import secrets; print(secrets.token_urlsafe(64))"
+```
 
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`. Put the generated value in `SECRET_KEY` in `backend/.env`. For a local SQLite database, set `DATABASE_URL=sqlite:///./aravanta_dev.db`; otherwise use a PostgreSQL connection string for a database you control. Never commit `.env` or paste credentials into source code.
+
+Start the API from the `backend/` directory:
+
+```bash
 uvicorn app.main:app --reload --port 8000
 ```
 
-Runs on http://localhost:8000
+The local API provides `/health` and `/docs` at `http://localhost:8000`. Health output includes database connectivity; a healthy HTTP response should not be mistaken for verification of every service or provider.
 
----
+### Frontend
 
-## Running the Automated Test Suite
+In another terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+The dashboard runs at `http://localhost:3000`. As noted above, its development proxy currently targets the configured backend URL unless you change the target in `frontend/vite.config.ts`.
+
+## Tests and build
+
+Run backend tests:
 
 ```bash
 cd backend
 pytest tests -q
 ```
 
-All security regression tests (P0 authentication bypasses, role hierarchy, rate limiting, and RBAC integrity) are located in `backend/tests/test_p0_regression.py`.
+Build the frontend:
 
----
+```bash
+cd frontend
+npm ci
+npm run build
+```
 
-## License
+## CLI
 
-MIT
+The `aravanta` CLI supports Windows, macOS, and Linux. Installation, authentication, command examples, and uninstall instructions are in the [CLI guide](cli/README.md).
 
-## Author
+## Operator script: SuperAdmin bootstrap
 
-Yash Baviskar -- yashbaviskar0215@gmail.com
+[`scripts/promote_superadmin.py`](scripts/promote_superadmin.py) promotes an existing, active account; it does not create an account or set a password. It requires the target email in `ARAVANTA_BOOTSTRAP_SUPERADMIN_EMAIL`, the matching account ID, and the explicit `--confirm` flag. Run it only from an operator environment connected to the intended database. See [`scripts/README.md`](scripts/README.md) for usage.
 
-GitHub: https://github.com/mr-baviskar
+## Provider and verification notes
+
+The control-plane registry is metadata; a database row is not proof of an infrastructure resource. Provider-backed actions require the relevant provider to be configured and verified. Each available service verification note uses one of the project verification labels (`VERIFIED_LIVE`, `VERIFIED_LOCAL`, `CODE_COMPLETE_UNVERIFIED`, or `BLOCKED`) and records what was actually checked.
+
+## Security
+
+- Keep `SECRET_KEY`, database credentials, provider credentials, and tokens out of Git.
+- Use a unique, high-entropy `SECRET_KEY` for each environment.
+- Do not run privileged bootstrap or infrastructure operations against an unconfirmed database or cloud account.
+- Treat provider operations as live changes; follow each service's verification and safety documentation.
