@@ -46,6 +46,7 @@ import { Badge } from '../components/ui/Badge';
 import { Card, CardBody } from '../components/ui/Card';
 import { Sovereign3DCanvas } from '../components/landing/Sovereign3DCanvas';
 import { Sovereign3DBackground } from '../components/landing/Sovereign3DBackground';
+import { getCliInstallCommand } from '../utils/cliInstall';
 
 interface LandingPageProps {
   onGoToLogin: () => void;
@@ -58,34 +59,6 @@ interface LandingPageProps {
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const getCliInstallCommand = () => {
-  if (typeof navigator === 'undefined') return null;
-
-  const userAgent = navigator.userAgent;
-  if (/Windows NT/i.test(userAgent)) {
-    return {
-      platform: 'Windows · PowerShell',
-      prompt: 'PS>',
-      command: '[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex',
-    };
-  }
-  if (/Macintosh|Mac OS X/i.test(userAgent) && navigator.maxTouchPoints <= 1) {
-    return {
-      platform: 'macOS · Terminal',
-      prompt: '$',
-      command: 'curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
-    };
-  }
-  if (/Linux|CrOS/i.test(userAgent) && !/Android/i.test(userAgent)) {
-    return {
-      platform: 'Linux · Terminal',
-      prompt: '$',
-      command: 'curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
-    };
-  }
-  return null;
-};
 
 const ScrollReveal: React.FC<{
   children: React.ReactNode;
@@ -202,18 +175,8 @@ resource "aravanta_compute_instance" "prod_gateway" {
   },
   cli: {
     lang: 'bash',
-    title: 'arv CLI v2.4 (Native Binary)',
-    code: `# Install Aravanta CLI v2.4 (Zero External Dependencies)
-# Windows (PowerShell):
-irm https://acos.yashbaviskar.me/install.ps1 | iex
-
-# Linux & macOS:
-curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
-
-# Authenticate & Launch Managed Kubernetes Node Pool
-arv auth login --account ARV-ACC-891044
-arv k8s cluster create --name sovereign-mesh-01 --nodes 6 --region ap-south-1
-arv compute list --format table`,
+    title: 'Aravanta CLI (current release)',
+    code: '',
   },
   python: {
     lang: 'python',
@@ -464,6 +427,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [selectedDevTab, setSelectedDevTab] = useState<'terraform' | 'cli' | 'python' | 'curl'>('terraform');
   const [devSnippetCopied, setDevSnippetCopied] = useState(false);
   const cliInstall = getCliInstallCommand();
+  const selectedDevSnippet = selectedDevTab === 'cli'
+    ? {
+      ...devTabSnippets.cli,
+      title: 'Aravanta CLI (current release)',
+      code: `${cliInstall?.command ?? '# Choose Windows, macOS, or Linux from the CLI guide.'}
+
+aravanta auth login --email you@example.com
+aravanta status
+aravanta compute list
+
+# Compute creation requires a configured provider and explicit confirmation:
+aravanta compute create --name api-worker-01 --instance-type arv.medium --disk-gb 50 --confirm`,
+    }
+    : devTabSnippets[selectedDevTab];
 
   const copyCliInstallCommand = async () => {
     const detectedCliInstall = getCliInstallCommand();
@@ -677,14 +654,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </span>
                     </div>
                     <span className="hidden md:inline text-[10px] text-slate-500 font-sans shrink-0">
-                      {cliInstall?.platform ?? 'Unsupported device'}
+                      {cliInstall?.label ?? 'Unsupported device'}
                     </span>
                     <button
                       type="button"
                       onClick={copyCliInstallCommand}
                       disabled={!cliInstall}
                       className="ml-2 px-2.5 py-1 rounded-lg text-slate-400 hover:text-brandGold-300 hover:bg-white/5 transition-all cursor-pointer flex items-center gap-1.5 font-sans text-[11px] font-semibold border border-transparent hover:border-brandGold-500/30 shrink-0"
-                      title={cliCopyError ? 'Could not copy the CLI command' : `Copy ${cliInstall?.platform ?? 'CLI'} install command`}
+                      title={cliCopyError ? 'Could not copy the CLI command' : `Copy ${cliInstall?.label ?? 'CLI'} install command`}
                     >
                       {cliCopyError ? (
                         <span className="text-rose-400">Copy unavailable</span>
@@ -724,7 +701,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     className="h-11 sm:h-12 px-5 rounded-xl border border-slate-300 dark:border-brandObsidian-700 bg-white/90 dark:bg-brandObsidian-900/90 hover:border-brandGold-500 text-slate-800 dark:text-slate-200 hover:text-brandGold-600 dark:hover:text-brandGold-400 font-bold text-sm shadow-xs hover:-translate-y-0.5 transition-all btn-press cursor-pointer shrink-0"
                     leftIcon={<Terminal className="w-4 h-4 text-brandGold-500" />}
                   >
-                    Web Terminal
+                    CLI Guide
                   </Button>
                 </motion.div>
 
@@ -914,7 +891,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <span className="text-slate-400">Rate: ₹1.50 / vCPU-hr</span>
                         <button
                           onClick={() => {
-                            navigator.clipboard.writeText('arv compute connect prod-api-gateway-c3');
+                            navigator.clipboard.writeText('aravanta compute list');
                             setHeroCopied(true);
                             setTimeout(() => setHeroCopied(false), 2000);
                           }}
@@ -928,7 +905,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           ) : (
                             <>
                               <Terminal className="w-3.5 h-3.5" />
-                              <span>Copy SSH CLI</span>
+                              <span>Copy CLI list command</span>
                             </>
                           )}
                         </button>
@@ -1829,7 +1806,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {
                     step: '02',
                     icon: Terminal,
-                    title: 'Deploy via GitOps, CLI or Web Shell',
+                    title: 'Deploy via GitOps, CLI or API Console',
                     desc: 'Push Docker OCI containers, apply declarative Terraform plans, or launch pre-hardened AMD EPYC VM shapes with NVMe volumes in under 60 seconds.',
                     badge: '< 60s Velocity',
                   },
@@ -1987,7 +1964,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-brandObsidian-900 border border-slate-300 dark:border-brandObsidian-700 text-xs font-mono">
                         {[
                           { id: 'terraform', label: 'Terraform' },
-                          { id: 'cli', label: 'arv CLI' },
+                          { id: 'cli', label: 'aravanta CLI' },
                           { id: 'python', label: 'Python SDK' },
                           { id: 'curl', label: 'REST API' },
                         ].map((tab) => (
@@ -2007,7 +1984,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                       <button
                         onClick={() => {
-                          navigator.clipboard.writeText(devTabSnippets[selectedDevTab].code);
+                          navigator.clipboard.writeText(selectedDevSnippet.code);
                           setDevSnippetCopied(true);
                           setTimeout(() => setDevSnippetCopied(false), 2000);
                         }}
@@ -2030,7 +2007,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {/* Code View Area */}
                     <div className="p-4 sm:p-5 bg-brandObsidian-950 text-slate-200 font-mono text-xs sm:text-sm overflow-x-auto leading-relaxed border-t border-brandObsidian-800">
                       <pre className="whitespace-pre">
-                        <code>{devTabSnippets[selectedDevTab].code}</code>
+                        <code>{selectedDevSnippet.code}</code>
                       </pre>
                     </div>
                   </div>
@@ -2041,9 +2018,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {[
                     {
                       icon: Play,
-                      title: 'In-Browser Web Terminal',
-                      desc: 'SSH into your running compute nodes with zero keys to download. Web-based terminal with full ANSI color support and session replay.',
-                      badge: 'Interactive Shell',
+                      title: 'Dashboard API Console',
+                      desc: 'Run supported read-only control-plane API commands in the dashboard. Use the native CLI for your operating-system shell.',
+                      badge: 'Read-Only API',
                       route: 'cli' as const,
                     },
                     {
@@ -2507,7 +2484,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       onClick={() => onNavigate?.('cli')}
                       className="w-full text-xs py-2 rounded-lg border border-slate-700 bg-slate-900/80 hover:border-brandGold-500 text-slate-200 hover:text-white font-mono cursor-pointer"
                     >
-                      Web Terminal
+                      CLI Guide
                     </Button>
                   </div>
                 </div>

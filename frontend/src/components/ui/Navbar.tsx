@@ -314,7 +314,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="font-medium text-slate-600 dark:text-slate-400 hover:text-brandGold-600 dark:hover:text-brandGold-400 flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Terminal className="w-3 h-3 text-brandGold-500" />
-                        <span>Web Terminal</span>
+                        <span>API Console</span>
                         <ChevronRight className="w-3 h-3 opacity-60" />
                       </button>
                       <button
@@ -616,7 +616,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         { view: 'home' as LandingView, label: 'Platform Overview' },
                         { view: 'features' as LandingView, label: 'Feature Matrix (18+ Primitives)' },
                         { view: 'services' as LandingView, label: 'Service Catalog (20+ Services)' },
-                        { view: 'cli' as LandingView, label: 'Interactive Web Terminal (CLI)' },
+                        { view: 'cli' as LandingView, label: 'CLI Guide & API Console' },
                         { view: 'developers' as LandingView, label: 'Developer Hub & CLI' },
                         { view: 'pricing' as LandingView, label: 'Pricing & FinOps Engine' },
                       ].map((item) => (

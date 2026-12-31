@@ -5,6 +5,7 @@ import {
   Laptop, Monitor, Server, Code2
 } from 'lucide-react';
 import { apiFetch } from '../config/api';
+import { getCliInstallCommand } from '../utils/cliInstall';
 
 interface CLIPageProps {
   token: string | null;
@@ -79,7 +80,9 @@ export const CLIPage: React.FC<CLIPageProps> = ({
   const [searchFilter, setSearchFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://acos.yashbaviskar.me';
-  const [selectedOS, setSelectedOS] = useState<'windows' | 'mac' | 'linux'>('windows');
+  const [selectedOS, setSelectedOS] = useState<'windows' | 'mac' | 'linux'>(
+    () => getCliInstallCommand()?.platform ?? 'windows',
+  );
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -268,7 +271,7 @@ for native installation, authentication, and resource lifecycle commands.`;
               }`}
             >
               <Terminal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="truncate">Web Terminal</span>
+              <span className="truncate">API Console</span>
             </button>
             <button
               onClick={() => setActiveView('install')}

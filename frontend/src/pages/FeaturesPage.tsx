@@ -83,11 +83,11 @@ const servicesData: ServiceDefinition[] = [
       { name: 'Preemptible & spot pools', detail: 'Save up to 72% on batch workloads with graceful 60-second shutdown hooks' },
     ],
     snippets: {
-      cli: `arv compute create \\
+      cli: `aravanta compute create \\
   --name api-worker-01 \\
-  --shape c3.2xlarge \\
-  --region ap-south-1 \\
-  --disk 100GB-nvme`,
+  --instance-type arv.medium \\
+  --disk-gb 50 \\
+  --confirm`,
       terraform: `resource "aravanta_compute_instance" "worker" {
   name          = "api-worker-01"
   instance_type = "c3.2xlarge"
@@ -124,11 +124,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Integrated OCI container registry', detail: 'Zero-egress image pulling with built-in Clair vulnerability scanning on push' },
     ],
     snippets: {
-      cli: `arv kube cluster create \\
-  --name prod-cluster-01 \\
-  --version 1.30 \\
-  --node-count 3 \\
-  --cni calico-ebpf`,
+      cli: '# Kubernetes management commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_kubernetes_cluster" "prod" {
   name        = "prod-cluster-01"
   k8s_version = "1.30"
@@ -163,11 +159,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Concurrency auto-scaling', detail: 'Scale instantly from zero to 10,000 concurrent executions with zero provisioning delay' },
     ],
     snippets: {
-      cli: `arv functions deploy \\
-  --name image-resizer \\
-  --runtime python3.11 \\
-  --entrypoint main.handler \\
-  --memory 512MB`,
+      cli: `aravanta functions create --name image-resizer --runtime python3.11 --handler main.handler --memory 512 --confirm`,
       terraform: `resource "aravanta_serverless_function" "resizer" {
   name       = "image-resizer"
   runtime    = "python3.11"
@@ -202,10 +194,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Deterministic snapshots', detail: 'Save running sandbox memory states to warm storage and resume instantly anywhere' },
     ],
     snippets: {
-      cli: `arv sandbox spawn \\
-  --template nodejs-e2e \\
-  --ttl 30m \\
-  --git-ref pr-412`,
+      cli: '# Sandbox management commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_sandbox_environment" "preview" {
   template = "nodejs-e2e"
   ttl_mins = 30
@@ -238,11 +227,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Cryptographic release attestations', detail: 'Sign container images with Sigstore Cosign before promotion to production' },
     ],
     snippets: {
-      cli: `arv cicd rollout \\
-  --app web-frontend \\
-  --version v2.4.0 \\
-  --strategy canary \\
-  --canary-weight 25`,
+      cli: '# CI/CD deployment commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_deployment_pipeline" "canary" {
   app_name = "web-frontend"
   strategy = "canary"
@@ -276,11 +261,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Web explorer & folder prefixes', detail: 'Full file manager with drag-and-drop uploads, folder prefixing, and signed download URLs' },
     ],
     snippets: {
-      cli: `arv store bucket create \\
-  --name arv-media-assets \\
-  --region ap-south-1 \\
-  --tier standard \\
-  --versioning true`,
+      cli: '# Object-storage commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_storage_bucket" "assets" {
   name          = "arv-media-assets"
   storage_class = "STANDARD"
@@ -315,11 +296,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Integrated PgBouncer pooling', detail: 'Built-in transaction connection pooler serving up to 20,000 active client connections' },
     ],
     snippets: {
-      cli: `arv db cluster create \\
-  --engine postgres16 \\
-  --name user-service-db \\
-  --nodes 3 \\
-  --storage 200GB`,
+      cli: '# Database provisioning commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_database_cluster" "primary" {
   engine      = "postgres16"
   name        = "user-service-db"
@@ -355,10 +332,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: '1-Click disaster recovery', detail: 'Reconstitute complete infrastructure stacks from snapshot archives in under 5 minutes' },
     ],
     snippets: {
-      cli: `arv backup create \\
-  --target-id cmp_7f3da1b2 \\
-  --retention 30d \\
-  --replicate-to ap-south-2`,
+      cli: '# Backup management commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_backup_policy" "daily" {
   target_id = "cmp_7f3da1b2"
   schedule  = "cron(0 2 * * ? *)"
@@ -391,10 +365,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Transit gateway & VPC peering', detail: 'Low-latency encrypted interconnect between VPCs without public internet exposure' },
     ],
     snippets: {
-      cli: `arv vpc create \\
-  --name prod-vpc-01 \\
-  --cidr 10.0.0.0/16 \\
-  --subnets "10.0.1.0/24:public,10.0.2.0/24:private"`,
+      cli: '# VPC provisioning commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_vpc" "prod" {
   name       = "prod-vpc-01"
   cidr_block = "10.0.0.0/16"
@@ -427,11 +398,10 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Sticky sessions & rate limiting', detail: 'Cookie-based session persistence and edge-level DDoS request throttling' },
     ],
     snippets: {
-      cli: `arv lb create \\
-  --name api-edge-lb \\
-  --type layer7 \\
-  --port 443 \\
-  --target-group api-backend-tg`,
+      cli: `aravanta lb list
+
+# Creating a load-balancer registry record requires confirmation
+aravanta lb create --name api-edge-lb --type APPLICATION --protocol HTTPS --port 443 --target-port 8080 --confirm`,
       terraform: `resource "aravanta_load_balancer" "edge" {
   name = "api-edge-lb"
   type = "APPLICATION"
@@ -465,12 +435,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Split-horizon private zones', detail: 'Internal DNS resolution for private VPC services with zero internet record exposure' },
     ],
     snippets: {
-      cli: `arv dns record set \\
-  --zone aravantacloud.in \\
-  --type A \\
-  --name api \\
-  --value 103.21.244.10 \\
-  --ttl 60`,
+      cli: '# DNS zone and record command forms are not currently usable in the native CLI.',
       terraform: `resource "aravanta_dns_record" "api" {
   zone_name = "aravantacloud.in"
   name      = "api"
@@ -507,9 +472,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Serverless function bindings', detail: 'Fanout event streams directly into ArvFunctions with automatic batching and filtering' },
     ],
     snippets: {
-      cli: `arv events publish \\
-  --topic order.created \\
-  --data '{"order_id":"ord_9901","amount_inr":4500}'`,
+      cli: '# Event queue and topic command forms are not currently usable in the native CLI.',
       terraform: `resource "aravanta_event_topic" "orders" {
   name               = "order.created"
   retention_hours    = 72
@@ -542,10 +505,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Fine-grained scoped API keys', detail: 'Generate short-lived API keys with CIDR IP whitelists and read/write permission scopes' },
     ],
     snippets: {
-      cli: `arv iam user invite \\
-  --email engineer@company.in \\
-  --role Operator \\
-  --require-mfa true`,
+      cli: '# IAM user-management commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_iam_user" "lead_eng" {
   email       = "engineer@company.in"
   role        = "Operator"
@@ -579,10 +539,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Dynamic temporary credentials', detail: 'Issue short-lived (15 min) database credentials that expire automatically' },
     ],
     snippets: {
-      cli: `arv vault secret set \\
-  --key STRIPE_SECRET_KEY \\
-  --value "sk_live_9981a8" \\
-  --rotate-days 90`,
+      cli: '# Vault secret command forms are not currently usable in the native CLI.',
       terraform: `resource "aravanta_vault_secret" "stripe" {
   key         = "STRIPE_SECRET_KEY"
   value       = var.stripe_key
@@ -615,10 +572,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Automated SOC 2 readiness reports', detail: 'Export continuous compliance evidence bundles formatted for ISO 27001 and SOC 2 audits' },
     ],
     snippets: {
-      cli: `arv compliance report generate \\
-  --standard DPDPA-2023 \\
-  --period Q3-2026 \\
-  --format pdf`,
+      cli: '# Compliance reporting commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_compliance_policy" "dpdpa" {
   standard          = "DPDPA_2023"
   sovereign_region  = "ap-south-1"
@@ -650,10 +604,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Sub-10ms scraping cadence', detail: 'High-frequency telemetry ingestion detecting micro-bursts and CPU throttling instantly' },
     ],
     snippets: {
-      cli: `arv watch logs query \\
-  --service api-gateway \\
-  --status ">=500" \\
-  --tail 50`,
+      cli: '# Observability query commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_observability_alert" "high_error_rate" {
   service   = "api-gateway"
   metric    = "http_5xx_rate"
@@ -685,10 +636,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'Automated self-healing runbooks', detail: 'Trigger parameterized remediation actions (restart pod, flush cache, failover DB) on alert firing' },
     ],
     snippets: {
-      cli: `arv pulse incident trigger \\
-  --title "High Redis Memory Fragmentation" \\
-  --severity P1 \\
-  --runbook flush-idle-cache`,
+      cli: '# Incident-management commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_slo" "api_latency" {
   service     = "api-gateway"
   target      = 0.999
@@ -721,9 +669,7 @@ await arv.compute.create({ name: 'api-worker-01', shape: 'c3.2xlarge', region: '
       { name: 'GSTIN tax invoice generation', detail: 'Official tax invoices with CGST (9%) + SGST (9%) breakdowns downloadable in PDF and WebCopy' },
     ],
     snippets: {
-      cli: `arv costiq optimize \\
-  --project production \\
-  --auto-apply-threshold 30d-idle`,
+      cli: '# Cost optimization commands are not currently available in the Aravanta CLI.',
       terraform: `resource "aravanta_finops_budget" "monthly_cap" {
   budget_inr   = 150000
   alert_at_pct = 80
@@ -870,7 +816,7 @@ export const FeaturesPage: React.FC<PageProps> = ({
                   className="border-slate-300 dark:border-brandObsidian-700 hover:border-brandGold-500"
                   leftIcon={<Terminal className="w-4 h-4 text-brandGold-500" />}
                 >
-                  Interactive Web Terminal
+                  CLI Guide & API Console
                 </Button>
                 <Button
                   size="xl"
@@ -1164,7 +1110,7 @@ export const FeaturesPage: React.FC<PageProps> = ({
                       leftIcon={<Terminal className="w-3.5 h-3.5" />}
                       rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                     >
-                      Execute in Web Terminal
+                      Open API Console
                     </Button>
                     <div className="grid grid-cols-2 gap-2">
                       <Button
@@ -1265,8 +1211,8 @@ export const FeaturesPage: React.FC<PageProps> = ({
                       vps: 'Single root password or basic SSH key list',
                     },
                     {
-                      feature: 'Web Shell Terminal & CLI',
-                      arv: 'Zero-install in-browser shell + arv CLI v2.4',
+                      feature: 'CLI Guide & Dashboard API Console',
+                      arv: 'Read-only API commands; native CLI install guides for Windows, macOS, and Linux',
                       hyper: 'CloudShell with startup cold latency',
                       vps: 'Requires local SSH client and manual ports',
                     },

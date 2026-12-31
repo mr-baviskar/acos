@@ -722,7 +722,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               className="border-slate-300 dark:border-brandObsidian-700 hover:border-brandGold-500"
               leftIcon={<Terminal className="w-4 h-4 text-brandGold-500" />}
             >
-              Interactive Web Terminal
+              CLI Guide & API Console
             </Button>
             <Button
               size="xl"

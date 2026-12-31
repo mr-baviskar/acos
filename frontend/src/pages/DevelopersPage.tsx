@@ -25,6 +25,7 @@ import { Card, CardBody } from '../components/ui/Card';
 import { TabContainer, TabList, Tab, TabPanel } from '../components/ui/Tabs';
 import { CodeBlock } from '../components/ui/CopyButton';
 import { SearchInput } from '../components/ui/Input';
+import { getCliInstallCommand } from '../utils/cliInstall';
 
 interface PageProps {
   onGoToLogin: () => void;
@@ -44,19 +45,19 @@ const quickstartSteps = [
     step: '02',
     title: 'Install the CLI',
     body: 'Install the standalone Aravanta CLI (aravanta) globally via 1-line installer for Windows, macOS, or Linux. Operates directly against the control plane REST API with zero repo dependencies.',
-    tip: 'Windows: [Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex | macOS/Linux: curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
+    tip: 'The install command below is selected for your operating system.',
   },
   {
     step: '03',
     title: 'Authenticate & check status',
-    body: 'Run `aravanta auth login --email <email>` or paste a web console session token with `aravanta auth token <token>`. Verify live telemetry with `aravanta status`.',
+    body: 'Run `aravanta auth login --email <email>` and enter your password when prompted, or use `aravanta auth token` to enter a token securely. Check API health with `aravanta status`.',
     tip: 'Credentials and active tenant context are stored at `~/.aravanta/config.json`.',
   },
   {
     step: '04',
     title: 'Provision your first resource',
-    body: 'Launch a cloud virtual machine in seconds: `aravanta compute create --name web-prod-01 --cpu 2 --ram 4096`.',
-    tip: 'Manage instance state with `aravanta compute stop <id>` or `aravanta compute start <id>`.',
+    body: 'Request compute provisioning with `aravanta compute create --name web-prod-01 --instance-type arv.medium --disk-gb 50 --confirm`.',
+    tip: 'A configured provider is required; the registry alone does not mean a VM was provisioned.',
   },
 ];
 
@@ -84,6 +85,8 @@ export const DevelopersPage: React.FC<PageProps> = ({
   onOpenCommandPalette,
   onNavigate,
 }) => {
+  const cliInstall = getCliInstallCommand();
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-brandObsidian-950 font-sans antialiased text-slate-900 dark:text-slate-100">
       <Navbar
@@ -145,17 +148,17 @@ export const DevelopersPage: React.FC<PageProps> = ({
                   Quickstart — 4 steps
                 </Badge>
                 <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
-                  Go from zero → provisioned VM in under two minutes.
+                  Go from account setup to a verified provider-backed request.
                 </h2>
                 <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  The Aravanta CLI walks you through auth, then you can provision VMs, K8s
-                  clusters, storage buckets, and DB replicas with one-liners.
+                  The Aravanta CLI talks to the control-plane API. Provider setup is required
+                  before a compute request can create an infrastructure resource.
                 </p>
                 <div className="space-y-3 pt-2">
                   {[
-                    'Auto-retry with exponential backoff on transient errors',
-                    'Structured JSON output for piping to jq',
-                    'Idempotent commands with --if-exists skip/replace flags',
+                  'Read-only requests retry on transient errors',
+                  'Structured JSON output for scripts',
+                  'Live compute changes require explicit --confirm',
                   ].map((x) => (
                     <div key={x} className="flex items-start gap-2.5">
                       <span className="mt-1 w-5 h-5 rounded-full bg-brandGold-500/10 text-brandGold-500 flex items-center justify-center shrink-0">
@@ -187,7 +190,7 @@ export const DevelopersPage: React.FC<PageProps> = ({
                           <h3 className="text-lg font-black tracking-tight">{s.title}</h3>
                           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{s.body}</p>
                           <p className="text-xs text-brandGold-600 dark:text-brandGold-400 font-medium pt-0.5">
-                            💡 {s.tip}
+                            💡 {s.step === '02' ? `Install on ${cliInstall?.label ?? 'a supported desktop OS'}: ${cliInstall?.command ?? 'Choose Windows, macOS, or Linux from the CLI guide.'}` : s.tip}
                           </p>
                         </div>
                       </CardBody>
@@ -234,28 +237,24 @@ export const DevelopersPage: React.FC<PageProps> = ({
               <TabPanel value="cli">
                 <CodeBlock
                   language="bash"
-                  code={`# 1. Install Globally (No repository dependency)
-# Windows (PowerShell):
-[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex
-
-# macOS & Linux (Terminal):
-curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
+                  code={`# Install globally (no repository dependency)
+${cliInstall?.command ?? '# Choose Windows, macOS, or Linux from the CLI guide.'}
 
 # 2. Check connection & platform status
 aravanta status
 
 # 3. Authenticate with your account
 aravanta auth login --email dev@example.com
-# Or instant web session token:
-aravanta auth token <PASTE_JWT_TOKEN>
+# Or enter a token securely at the prompt:
+aravanta auth token
 
 # 4. Verify identity & tenant
 aravanta whoami
 
-# 5. Provision a cloud virtual machine instance
-aravanta compute create --name web-prod-01 --cpu 2 --ram 4096
+# 5. Request compute provisioning (requires a configured provider)
+aravanta compute create --name web-prod-01 --instance-type arv.medium --disk-gb 50 --confirm
 
-# 6. List active virtual machines in human-readable table or JSON
+# 6. List compute instances returned by the API
 aravanta compute list
 aravanta compute list --output json`}
                 />

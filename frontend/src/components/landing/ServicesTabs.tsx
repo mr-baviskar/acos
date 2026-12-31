@@ -13,8 +13,6 @@ interface ServiceModule {
   desc: string;
   specs: string[];
   cliCmd: string;
-  cliOutput: string[];
-  resultBlock: { id: string; status: string; endpoint: string };
 }
 
 interface ServicesTabsProps {
@@ -35,16 +33,7 @@ const SERVICES: ServiceModule[] = [
       'Custom Security Groups & Firewalls',
       'Automated Daily Snapshots',
     ],
-    cliCmd: 'arvcloud compute create --name "web-app-vm" --vcpus 4 --ram 16GB',
-    cliOutput: [
-      '[INFO] Allocating dedicated compute cores & storage...',
-      '[INFO] Attaching VPC subnet & security firewall rules...',
-    ],
-    resultBlock: {
-      id: 'arv-compute-98412',
-      status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://acos-api.yashbaviskar.me/v1/compute',
-    },
+    cliCmd: 'aravanta compute create --name web-app-vm --instance-type arv.medium --disk-gb 50 --confirm',
   },
   {
     id: 'kube',
@@ -58,16 +47,7 @@ const SERVICES: ServiceModule[] = [
       'Built-in Container Registry',
       'Multi-zone Node Pools',
     ],
-    cliCmd: 'arvcloud kube cluster create --name "k8s-prod-us" --nodes 3',
-    cliOutput: [
-      '[INFO] Provisioning Kubernetes control plane...',
-      '[INFO] Scaling node pool to 3 worker nodes...',
-    ],
-    resultBlock: {
-      id: 'arv-kube-77201',
-      status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://acos-api.yashbaviskar.me/v1/kube',
-    },
+    cliCmd: '# Kubernetes management commands are not currently available in the CLI.',
   },
   {
     id: 'storage',
@@ -81,16 +61,7 @@ const SERVICES: ServiceModule[] = [
       'Access Control Policies (ACLs)',
       'Global Edge Delivery',
     ],
-    cliCmd: 'arvcloud storage bucket create --bucket "assets-media-bucket"',
-    cliOutput: [
-      '[INFO] Creating storage bucket with default ACL...',
-      '[INFO] Configuring CDN edge caching rules...',
-    ],
-    resultBlock: {
-      id: 'arv-storage-34501',
-      status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://acos-api.yashbaviskar.me/v1/storage',
-    },
+    cliCmd: '# Storage management commands are not currently available in the CLI.',
   },
   {
     id: 'db',
@@ -104,16 +75,7 @@ const SERVICES: ServiceModule[] = [
       'SSL/TLS Encrypted Connections',
       'Zero-Downtime Scaling',
     ],
-    cliCmd: 'arvcloud db instance create --engine postgres --size db.m5.large',
-    cliOutput: [
-      '[INFO] Initializing PostgreSQL 16 engine...',
-      '[INFO] Configuring automated backup & failover...',
-    ],
-    resultBlock: {
-      id: 'arv-db-56180',
-      status: 'HEALTHY (100% SLA)',
-      endpoint: 'https://acos-api.yashbaviskar.me/v1/db',
-    },
+    cliCmd: '# Database management commands are not currently available in the CLI.',
   },
 ];
 
@@ -309,7 +271,7 @@ export const ServicesTabs: React.FC<ServicesTabsProps> = ({ isLoading, onGoToReg
                   <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
                   <span className="ml-3 text-[11px] text-slate-400 font-mono">aravanta-cli</span>
                 </div>
-                <span className="text-[10px] text-slate-500 font-mono">v1.0.4</span>
+                <span className="text-[10px] text-slate-500 font-mono">CLI command preview</span>
               </div>
 
               {/* Terminal Content Area */}
@@ -321,61 +283,16 @@ export const ServicesTabs: React.FC<ServicesTabsProps> = ({ isLoading, onGoToReg
                   {!isTypingFinished && <span className="animate-pulse text-blue-400 ml-px">▋</span>}
                 </p>
 
-                {/* Sequential Output Lines (Reveals after typing) */}
-                <AnimatePresence>
-                  {isTypingFinished && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 0.3 }}
-                      className="space-y-2 pt-0.5"
-                    >
-                      {currentService.cliOutput.map((line, idx) => (
-                        <motion.p
-                          key={idx}
-                          initial={{ opacity: 0, x: -6 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: idx * 0.15 }}
-                          className="text-slate-400"
-                        >
-                          {line}
-                        </motion.p>
-                      ))}
-
-                      {/* Success Badge */}
-                      <motion.p
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.35 }}
-                        className="text-emerald-400 font-semibold pt-1 flex items-center gap-1.5"
-                      >
-                        <span> Instance successfully provisioned in 3.8s!</span>
-                      </motion.p>
-
-                      {/* Output Result Block */}
-                      <motion.div
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.45 }}
-                        className="mt-3 p-3 bg-slate-900/90 rounded-lg border border-slate-700/50 space-y-1 text-[11px]"
-                      >
-                        <p className="text-slate-400">
-                          ID: <span className="text-slate-200">{currentService.resultBlock.id}</span>
-                        </p>
-                        <p className="text-slate-400">
-                          Status:{' '}
-                          <span className="text-emerald-400 font-semibold">
-                            {currentService.resultBlock.status}
-                          </span>
-                        </p>
-                        <p className="text-slate-400">
-                          Endpoint:{' '}
-                          <span className="text-blue-400">{currentService.resultBlock.endpoint}</span>
-                        </p>
-                      </motion.div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {isTypingFinished && currentService.id === 'compute' && (
+                  <p className="text-amber-300 pt-2">
+                    Example only. A configured provider is required; run with --confirm only when ready to request a live change.
+                  </p>
+                )}
+                {isTypingFinished && currentService.id !== 'compute' && (
+                  <p className="text-slate-400 pt-2">
+                    No CLI command is currently available for this service.
+                  </p>
+                )}
               </div>
             </div>
           </motion.div>

@@ -173,7 +173,7 @@ export const FloatingSalesChat: React.FC<FloatingSalesChatProps> = ({ onOpenCons
 
     if (q.includes('contain') || q.includes('deploy') || q.includes('k8s') || q.includes('kubernetes') || q.includes('docker')) {
       return {
-        reply: "Deploying containers on Aravanta Cloud OS is fast and cloud-native:\n\n1. **ArvK8s Engine**: Connect via standard `kubectl` using downloadable Kubeconfig or the Web Terminal.\n2. **GitOps and CI/CD**: Connect GitHub or GitLab for automatic container builds and rollout on git push.\n3. **Serverless Containers**: Deploy pre-built Docker containers instantly with automated TLS certificates and load balancing.",
+        reply: "Kubernetes connectivity depends on a provider-backed cluster and a real kubeconfig. The dashboard API Console is not a shell. Use `kubectl` only after the platform provides verified cluster connection details.",
         followups: ['What are your pricing plans in INR?', 'What compliance certifications do you have?'],
         isFallback: false,
       };

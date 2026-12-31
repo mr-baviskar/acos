@@ -107,7 +107,7 @@ const groups: SitemapGroup[] = [
     icon: BookOpen,
     links: [
       { label: 'Developer Hub & SDKs', view: 'developers', description: 'Unified API schemas, Python/Node/Go SDKs & Terraform provider', icon: Code2, tag: 'Developer' },
-      { label: 'Interactive Terminal & arv CLI', view: 'developers', description: 'Web terminal emulator and one-line terminal installer scripts', icon: Code2, tag: 'CLI' },
+      { label: 'CLI Guide & Dashboard API Console', view: 'developers', description: 'Cross-platform native CLI installation and read-only API console', icon: Code2, tag: 'CLI' },
       { label: '5-Minute Quickstart Guide', view: 'getting-started', description: 'Rapid deployment walkthrough for developers and teams', icon: Rocket, tag: 'Guide' },
       { label: 'System Architecture & SOPs', view: 'documentation', description: 'Full architectural manual and microservices catalog', icon: BookOpen, tag: 'Reference' },
       { label: 'User Security & Authentication Manual', view: 'user-manual', description: 'Operational runbook for TOTP MFA, OAuth 2.0 & zero-trust RBAC', icon: Key, tag: 'Security' },

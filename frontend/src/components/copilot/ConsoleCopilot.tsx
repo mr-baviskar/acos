@@ -306,55 +306,37 @@ const getLocalAiResponse = (query: string, _tabContext: string = 'dashboard') =>
 
   if (q.includes('error') || q.includes('troubleshoot') || q.includes('502') || q.includes('504') || q.includes('137') || q.includes('oom') || q.includes('crash')) {
     return {
-      reply: `### 🛠️ Step-by-Step Guide: Troubleshooting Cloud Errors & Incidents\n\nFollow these verified runbook steps to triage and resolve platform incidents:\n\n1. **Triage HTTP 502 / 504 (Bad Gateway / Gateway Timeout)**:\n- Indicates upstream container crashed or PgBouncer connection pool saturated.\n- Run: \`kubectl get pods -n production\` to check unhealthy replicas.\n- Run: \`arv db pool-status aravanta-core-db\` to inspect database connection slots.\n\n2. **Triage Exit Code 137 (OOMKilled)**:\n- Linux cgroup memory limit was breached.\n- Inspect previous container state: \`kubectl describe pod <pod-name> | grep 'Last State'\`.\n- Increase \`resources.limits.memory\` from \`1Gi\` to \`2Gi\` in deployment YAML.\n\n3. **Triage HTTP 403 Forbidden / Permission Denied**:\n- Active user role lacks sufficient RBAC privileges (e.g. Developer trying to decommission nodes).\n- Check current role in top navbar badge, or request role elevation in **[Security & RBAC](/security)**.\n\n4. **Emergency Rollback**:\n\`\`\`bash\narv cicd rollback <service-name> --target=previous\n\`\`\``,
+      reply: `### Troubleshooting Cloud Errors & Incidents\n\nI cannot inspect your live workloads from this response. For Kubernetes workloads, use \`kubectl get pods -n <namespace>\` and \`kubectl describe pod <pod-name> -n <namespace>\` against a real configured cluster. For API connectivity, run \`aravanta status\`. The current Aravanta CLI does not provide database pool inspection or deployment rollback commands; use the relevant service console/API and verify its provider state.`,
       intent: 'runbook_triage',
-      citations: ['[Runbook: incident-triage-sop.md]', '[Telemetry: Loki Stream]'],
       suggested_followups: [
         'How do I fix Exit Code 137 OOMKilled?',
         'How do I triage a CrashLoopBackOff error?',
         'Summarize root cause analysis for the active incident'
       ],
-      metric_cards: [
-        { label: 'Runbook Health', value: 'SOP Active', status: 'healthy' as const },
-        { label: 'Canary Rollback', value: '1.2s Latency', status: 'healthy' as const },
-        { label: 'Triage Speed', value: '< 30s MTTR', status: 'healthy' as const }
-      ]
     };
   }
 
   if (q.includes('vm') || q.includes('compute') || q.includes('instance') || q.includes('server')) {
     return {
-      reply: `### 🖥️ Step-by-Step Guide: Launching Virtual Machines on ArvCompute\n\nFollow these steps to spin up high-performance cloud compute instances in under 8 seconds:\n\n1. **Open ArvCompute Console**:\nGo to **[ArvCompute Console](/compute)** from the navigation bar.\n\n2. **Click Create Instance**:\nClick the **Create Instance** button in the top right corner.\n\n3. **Configure Instance Specs**:\n- **Name**: e.g., \`api-worker-01\`\n- **Instance Type**: General Purpose (\`g1.medium\`: 2 vCPU, 4GB RAM) or Compute Optimized (\`c2.xlarge\`).\n- **Region**: Select sovereign Indian zone (\`ap-south-1\` Mumbai, \`ap-south-2\` Hyderabad, \`ap-south-3\` Bangalore).\n- **OS Image**: Ubuntu 22.04 LTS, Debian 12, or AlmaLinux 9.\n\n4. **Launch & Connect**:\nClick **Launch Instance**. Connect immediately via built-in Web-SSH terminal or local CLI:\n\`\`\`bash\narv compute ssh api-worker-01\n\`\`\``,
+      reply: `### Compute CLI\n\nUse \`aravanta compute list\` to inspect instances returned by the API. To request creation, use \`aravanta compute create --name <name> --instance-type arv.medium --disk-gb 50 --confirm\`. A configured provider is required, and the request is not proof of a provisioned VM. The current CLI does not provide an SSH command.`,
       intent: 'compute_status',
-      citations: ['[Doc: arvcompute-provisioning.md]', '[Telemetry: Prometheus Node Exporter]'],
       suggested_followups: [
         'What instance types are available?',
         'What is our current monthly VM compute cost?',
         'Check Kubernetes clusters'
       ],
-      metric_cards: [
-        { label: 'Fleet Status', value: '2 Running', status: 'healthy' as const },
-        { label: 'Boot Time', value: '< 8 seconds', status: 'healthy' as const },
-        { label: 'Egress Cost', value: '₹0.00', status: 'healthy' as const }
-      ]
     };
   }
 
   if (q.includes('k8s') || q.includes('kube') || q.includes('kubernetes') || q.includes('pod') || q.includes('cluster')) {
     return {
-      reply: `### ☸️ ArvKube Kubernetes Fleet Telemetry\n\nActive Kubernetes clusters in workspace are **100% healthy** conforming to upstream CNCF standards:\n\n1. **Cluster Overview**:\n- **Primary Cluster**: \`aravanta-prod-k8s\` (v1.29.2) in \`ap-south-1\` (Mumbai)\n- **Active Nodes**: 3 worker nodes (Ready)\n- **Total Pods**: 18 pods running (0 CrashLoopBackOff)\n\n2. **Service Mesh Telemetry**:\n- **P95 Latency**: 14.2 ms across microservices\n- **HTTP Error Rate**: 0.02% (nominal)\n\n3. **CLI Inspection**:\n\`\`\`bash\narv kube get-clusters\narv kube get-nodes aravanta-prod-k8s\nkubectl get pods -n production\n\`\`\``,
+      reply: `### Kubernetes Status\n\nNo live cluster telemetry is available in this response. The current Aravanta CLI does not implement Kubernetes cluster listing or kubeconfig retrieval. If you have a verified cluster and kubeconfig, query it directly with \`kubectl get nodes\` and \`kubectl get pods -A\`.`,
       intent: 'k8s_status',
-      citations: ['[Doc: arvkube-architecture.md]', '[Telemetry: CoreDNS & Cilium eBPF]'],
       suggested_followups: [
         'Are there any crashlooping pods?',
         'Show me recent deployment releases',
         'Check database connection pool'
       ],
-      metric_cards: [
-        { label: 'Nodes Active', value: '3 Nodes', status: 'healthy' as const },
-        { label: 'Pods Running', value: '18 Pods', status: 'healthy' as const },
-        { label: 'Cluster Health', value: '100% SLO', status: 'healthy' as const }
-      ]
     };
   }
 

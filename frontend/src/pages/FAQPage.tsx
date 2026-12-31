@@ -25,6 +25,8 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Card, CardBody } from '../components/ui/Card';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
+import { CodeBlock } from '../components/ui/CopyButton';
+import { getCliInstallCommand } from '../utils/cliInstall';
 
 interface PageProps {
   onGoToLogin: () => void;
@@ -51,8 +53,8 @@ const faqs: FAQItem[] = [
     icon: Rocket,
     title: 'How do I get started with Aravanta Cloud OS?',
     answer:
-      'Getting started takes under two minutes. You can create a free account with no credit card required. Once registered, install the official arv CLI to interact directly with your workspace from your terminal. The free developer tier grants 2 vCPUs, 4 GB RAM, 50 GB SSD storage, and 100 GB network egress per month.',
-    codeSnippet: '# Install on macOS/Linux:\ncurl -fsSL https://acos.yashbaviskar.me/install.sh | bash\n\n# Install on Windows PowerShell:\nirm https://acos.yashbaviskar.me/install.ps1 | iex',
+      'Create an account, then install the cross-platform aravanta CLI to use supported control-plane API commands from your terminal. Provider setup is required for provider-backed infrastructure operations.',
+    codeSnippet: 'cli-install',
   },
   {
     id: 'inr-pricing-gst',
@@ -100,7 +102,7 @@ const faqs: FAQItem[] = [
     icon: Code2,
     title: 'What developer tools, SDKs, and Terraform providers are available?',
     answer:
-      'Every operation available in the Aravanta console is accessible via our OpenAPI 3.1 REST API, the arv CLI binary, and our official Terraform provider (registry.terraform.io/providers/aravanta/aravanta). We provide official SDKs for Python (asyncio), Node.js/TypeScript, and Go.',
+      'The native aravanta CLI supports a subset of control-plane commands. Run `aravanta --help` for the installed CLI command list; other operations should use their supported API or console flow.',
   },
   {
     id: 'support-sla',
@@ -143,6 +145,7 @@ export const FAQPage: React.FC<PageProps> = ({
   onOpenCommandPalette,
   onNavigate,
 }) => {
+  const cliInstall = getCliInstallCommand();
   const [selectedCategory, setSelectedCategory] = useState<FAQCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>('getting-started');
@@ -348,8 +351,13 @@ export const FAQPage: React.FC<PageProps> = ({
                               <p>{faq.answer}</p>
 
                               {faq.codeSnippet && (
-                                <div className="mt-3 p-3 rounded-xl bg-slate-900 dark:bg-black border border-slate-800 text-slate-100 font-mono text-xs overflow-x-auto">
-                                  <pre>{faq.codeSnippet}</pre>
+                                <div className="mt-3">
+                                  <CodeBlock
+                                    code={faq.codeSnippet === 'cli-install'
+                                      ? cliInstall?.command ?? 'Choose Windows, macOS, or Linux from the CLI guide to get the matching installer.'
+                                      : faq.codeSnippet}
+                                    language={faq.codeSnippet === 'cli-install' ? cliInstall?.label ?? 'CLI installer' : 'bash'}
+                                  />
                                 </div>
                               )}
                             </div>

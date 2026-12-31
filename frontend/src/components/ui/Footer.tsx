@@ -108,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onGoToLogin, onGoToR
       title: 'Developers & Tools',
       icon: Terminal,
       links: [
-        { label: 'Interactive Web Terminal & CLI', view: 'cli', badge: 'Live' },
+        { label: 'CLI Guide & API Console', view: 'cli' },
         { label: 'Unified Service Catalog', view: 'services' },
         { label: 'Developer Hub & CLI Guides', view: 'developers' },
         { label: 'Architecture Docs & SOPs', view: 'documentation' },
@@ -233,7 +233,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onGoToLogin, onGoToR
                   className="px-4 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 hover:border-brandGold-500/40 text-slate-200 text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center gap-2"
                 >
                   <Terminal className="w-4 h-4 text-emerald-400" />
-                  <span>Interactive Shell</span>
+                  <span>API Console</span>
                 </button>
                 <button
                   onClick={() => onNavigate?.('services')}

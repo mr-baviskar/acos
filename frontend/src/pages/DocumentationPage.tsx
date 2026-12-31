@@ -31,6 +31,7 @@ import { Badge } from '../components/ui/Badge';
 import { Card, CardBody } from '../components/ui/Card';
 import { Input } from '../components/ui/Input';
 import { CodeBlock } from '../components/ui/CopyButton';
+import { getCliInstallCommand } from '../utils/cliInstall';
 
 interface PageProps {
   onGoToLogin: () => void;
@@ -117,14 +118,9 @@ const docArticles: Record<string, DocArticle> = {
           'Carrier-Neutral Interconnects: Direct high-bandwidth peering with NIXI, Tata Communications, Bharti Airtel IQ, and DE-CIX.',
           'Tier-IV Datacenter Availability: Dual active power feeds (N+N) and 99.99% uptime control plane guarantees.',
         ],
-        tip: 'Verify your active region latency at any time using "arv status --region ap-south-1".',
-        code: `# Inspect active control plane health & regional latency
-arv status
-
-# Output:
-# Region: ap-south-1 (Mumbai Sovereign Core)
-# Status: OPERATIONAL • Latency: 7.8ms • Control Plane: v2.4.2-GA
-# Tier: Tier-IV Uptime Certified • Compliance: DPDPA 2023`,
+        tip: 'Check the API and database health reported by the backend with "aravanta status".',
+        code: `# Inspect API health and connection latency
+aravanta status`,
         lang: 'bash',
       },
       {
@@ -137,11 +133,11 @@ arv status
           { label: 'Audit Signing', value: 'SHA-256 HMAC' },
           { label: 'Network Isolation', value: 'WireGuard Mesh' },
         ],
-        code: `# Connect to control plane via authenticated CLI
-arv auth login --account ARV-ACC-891044
+        code: `# Sign in using the account email and an interactive password prompt
+aravanta auth login --email you@example.com
 
-# Verify tenant isolation boundary
-arv org describe --output json`,
+# Inspect the authenticated account
+aravanta whoami`,
         lang: 'bash',
       },
     ],
@@ -149,42 +145,40 @@ arv org describe --output json`,
 
   quickstart: {
     id: 'quickstart',
-    title: '5-Step Production Quickstart Guide',
+    title: '5-Step CLI Quickstart Guide',
     category: 'Getting Started',
     badge: '~10 min walkthrough',
     description:
-      'This 5-step quickstart guides you through launching your first sovereign cloud resources: creating workspaces, provisioning high-speed AMD EPYC compute instances, inspecting telemetry, automating CI/CD, and lifecycle management.',
+      'This quickstart covers CLI authentication, registry inspection, and requesting compute provisioning. Provider setup is required before a request can create an infrastructure resource.',
     sections: [
       {
         id: 'step-1',
         title: 'Step 1: Create Organization & Workspace Project',
         body: 'Organizations represent the top-level boundary for multi-tenancy and RBAC governance. Projects group related cloud resources (VMs, K8s clusters, storage) for cost attribution and access scoping. Every API call targets a single active project.',
         tip: 'Follow the enterprise naming convention: {company}-{environment}-{team}. Example: acme-prod-core.',
-        code: `# List accessible organizations for your authenticated identity
-arv org list
+        code: `# List accessible organizations
+aravanta org list
 
 # Create a new production organization
-arv org create --name "Bharat Enterprise"
+aravanta org create --name "Bharat Enterprise"
 
 # Create a new project scoped to the organization
-arv project create --name acme-prod-billing --region ap-south-1`,
+aravanta project create --name acme-prod-billing --org-id <organization-id>`,
         lang: 'bash',
       },
       {
         id: 'step-2',
         title: 'Step 2: Provision High-Performance Compute Instances',
-        body: 'Launch virtual machines with dedicated vCPU and RAM allocations. Instances are provisioned in under 60 seconds through the Aravanta FastCloud orchestration engine with attached high-throughput NVMe block storage.',
+        body: 'Request compute provisioning through the API. A registry record alone does not confirm that a provider created a VM.',
         tip: 'Pass "--output json" to pipe outputs directly into jq or CI/CD pipelines.',
-        code: `# Launch a compute instance (2 vCPU, 4GB RAM, Ubuntu 24.04 LTS)
-arv compute create \\
+        code: `# Request a compute instance (provider setup is required)
+aravanta compute create \\
   --name api-worker-01 \\
-  --cpu 2 \\
-  --ram 4096 \\
-  --disk 120 \\
-  --region ap-south-1
+  --instance-type arv.medium \\
+  --disk-gb 50 \\
+  --confirm
 
-# List running virtual machine instances with public & private IPs
-arv compute list --format table`,
+aravanta compute list --output json`,
         lang: 'bash',
       },
       {
@@ -192,39 +186,38 @@ arv compute list --format table`,
         title: 'Step 3: Inspect Platform Telemetry & Unified Resources',
         body: 'Check live connection latency, backend health status, and unified resource topology across all infrastructure types directly from the command line or dashboard.',
         tip: 'Filter resources by type (compute, database, storage) for rapid SRE triage.',
-        code: `# Inspect active cloud infrastructure status & network latency
-arv status
+        code: `# Inspect API health and connection latency
+aravanta status
 
-# Check unified resources across all infrastructure categories
-arv resource list --type compute --output table`,
+# Registry records are not proof of provider-backed resources
+aravanta resource list --type compute --output json`,
         lang: 'bash',
       },
       {
         id: 'step-4',
         title: 'Step 4: Automate Deployments with CI/CD Non-Interactive Mode',
-        body: 'Integrate the Aravanta CLI into GitHub Actions, GitLab CI, or Jenkins using environment variables without interactive prompts.',
-        tip: 'Set ARAVANTA_TOKEN and ARAVANTA_API_URL in CI repository secrets.',
-        code: `# Provide token in environment without interactive prompt
-export ARAVANTA_TOKEN="arv_sec_live_948f2b7a"
+        body: 'Use environment variables in GitHub Actions, GitLab CI, or Jenkins to authenticate non-interactively.',
+        tip: 'Store ARAVANTA_TOKEN as a CI secret; never place a token directly in a script.',
+        code: `# Configure ARAVANTA_TOKEN as a protected CI secret
 export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
 
-# Query resources headlessly
-arv compute list --output json | jq '.[] | {id: .id, status: .status}'`,
+# Query compute instances returned by the API
+aravanta compute list --output json`,
         lang: 'bash',
       },
       {
         id: 'step-5',
         title: 'Step 5: Manage Instance Lifecycle & Session State',
-        body: 'Stop, start, and restart compute instances on demand. Inspect active user credentials, tenant roles, and consumption counters.',
+        body: 'Compute lifecycle requests require the real instance ID and explicit confirmation. They can affect live infrastructure.',
         tip: 'Stop non-production staging instances overnight to optimize FinOps spend.',
         code: `# Inspect active session identity and RBAC role
-arv whoami
+aravanta whoami
 
-# Stop an active virtual machine
-arv compute stop res-9cdc306743c7
+# Stop a verified instance (replace the placeholder with an actual ID)
+aravanta compute stop <instance-id> --confirm
 
-# Start a stopped virtual machine
-arv compute start res-9cdc306743c7`,
+# Start a verified instance
+aravanta compute start <instance-id> --confirm`,
         lang: 'bash',
       },
     ],
@@ -243,14 +236,13 @@ arv compute start res-9cdc306743c7`,
         title: 'Tenancy Hierarchy & Scoping',
         body: 'The tenancy model guarantees complete data and network isolation between independent customers and environment tiers.',
         bullets: [
-          'Account ID: Unique enterprise identifier (e.g. ARV-ACC-891044).',
+          'Account ID: Unique identifier assigned to an existing account (for example, ARV-ACC-XXXXXX).',
           'Organizations: Top-level governance boundary containing billing profiles and IAM rules.',
           'Projects: Logical groups for compute, Kubernetes, storage, and databases.',
           'VPC Network: Software-defined WireGuard mesh providing isolated CIDR blocks.',
         ],
-        code: `# Set the default active project in your shell
-arv config set project acme-prod-billing
-arv config set region ap-south-1`,
+        code: `# Set the active project after replacing the placeholder with an actual project ID
+aravanta project switch --project-id <project-id>`,
         lang: 'bash',
       },
       {
@@ -287,24 +279,19 @@ arv config set region ap-south-1`,
           'c3.large: 8 vCPU, 16 GB RAM, 250 GB NVMe — Production clusters & Redis',
           'c3.4xlarge: 16 vCPU, 64 GB RAM, 500 GB NVMe — High-throughput BFSI workloads',
         ],
-        code: `# Create a c3.large instance with custom cloud-init script
-arv compute create \\
+        code: `# Request a compute instance (provider setup is required)
+aravanta compute create \\
   --name prod-api-gateway \\
-  --shape c3.large \\
-  --image ubuntu-24.04-lts \\
-  --region ap-south-1 \\
-  --user-data ./setup.sh`,
+  --instance-type arv.medium \\
+  --image "Ubuntu 22.04 LTS" \\
+  --disk-gb 50 \\
+  --confirm`,
         lang: 'bash',
       },
       {
         id: 'web-terminal',
-        title: 'Keyless Web Terminal & Instant SSH Connect',
-        body: 'Connect to your virtual machines directly through the web terminal with full session recording, zero public SSH keys to download, and short-lived cryptographic tokens.',
-        code: `# Connect to VM via arv CLI keyless proxy
-arv compute connect prod-api-gateway
-
-# Or open browser web terminal directly:
-# Navigate to: https://acos.yashbaviskar.me/console -> Compute -> Terminal`,
+        title: 'VM Connection Support',
+        body: 'The current native CLI does not provide an SSH or web-terminal connection command. Do not treat registry entries as connectable VMs.',
         lang: 'bash',
       },
     ],
@@ -332,22 +319,8 @@ arv compute connect prod-api-gateway
       },
       {
         id: 'cluster-creation',
-        title: 'Provisioning a Cluster via CLI',
-        body: 'Launch an enterprise Kubernetes cluster with dedicated worker node pools using a single declarative command.',
-        code: `# 1. Provision 3-node managed cluster in ap-south-1
-arv k8s cluster create \\
-  --name sovereign-mesh-01 \\
-  --nodes 3 \\
-  --shape c3.large \\
-  --version 1.30 \\
-  --region ap-south-1
-
-# 2. Download kubeconfig and merge into local ~/.kube/config
-arv k8s get-kubeconfig --cluster sovereign-mesh-01 > ~/.kube/config
-
-# 3. Verify node connectivity with kubectl
-kubectl get nodes -o wide`,
-        lang: 'bash',
+        title: 'Kubernetes CLI Availability',
+        body: 'The current native aravanta CLI does not implement Kubernetes cluster creation or kubeconfig retrieval. Use the Kubernetes console only when a real provider-backed cluster and connection details are available.',
       },
       {
         id: 'deployment-manifest',
@@ -404,16 +377,7 @@ spec:
       {
         id: 'bucket-management',
         title: 'Bucket Creation & Storage Classes',
-        body: 'ArvStore buckets can be created instantly via CLI, REST API, or Python SDK. Supports Standard NVMe, Infrequent Access (IA), and Cold Archive tiers.',
-        code: `# Create an S3-compatible bucket in ap-south-1
-arv store create-bucket --name arv-assets-prod --tier STANDARD
-
-# Upload asset with folder prefix
-arv store upload \\
-  --bucket arv-assets-prod \\
-  --file ./dist/bundle.js \\
-  --folder /v2.4.0/`,
-        lang: 'bash',
+        body: 'The current native CLI does not implement object-storage bucket or upload commands. Use only a configured storage endpoint and provider-supported client; do not infer availability from a registry record.',
       },
       {
         id: 'boto3-sdk',
@@ -447,16 +411,7 @@ s3.upload_file('report.pdf', 'arv-assets-prod', 'reports/annual-2026.pdf')`,
       {
         id: 'pg-provisioning',
         title: 'Provisioning High-Availability PostgreSQL 16',
-        body: 'Launch an isolated PostgreSQL 16 cluster with an active standby replica in a secondary availability zone.',
-        code: `# Provision HA PostgreSQL instance
-arv db create \\
-  --name prod-db-primary \\
-  --engine postgres \\
-  --version 16 \\
-  --ha \\
-  --storage-gb 200 \\
-  --region ap-south-1`,
-        lang: 'bash',
+        body: 'The current native CLI does not implement database provisioning. Confirm provider setup and use the database service console/API when available.',
       },
       {
         id: 'backups-pitr',
@@ -482,10 +437,7 @@ arv db create \\
       {
         id: 'metrics-pipeline',
         title: 'Prometheus Metric Scraping & SLO Tracking',
-        body: 'Infrastructure and container pods are scraped at 5-second intervals. P95 and P99 latencies are computed in real time.',
-        code: `# Query live CPU utilization across cluster nodes
-arv monitor query --expr 'avg(rate(container_cpu_usage_seconds_total[5m])) * 100'`,
-        lang: 'bash',
+        body: 'The current native CLI does not provide metric query commands. The API reports telemetry only when a real telemetry source is configured.',
       },
       {
         id: 'alerts-routing',
@@ -550,23 +502,19 @@ arv monitor query --expr 'avg(rate(container_cpu_usage_seconds_total[5m])) * 100
       {
         id: 'cli-install',
         title: 'Cross-Platform Installation',
-        body: 'Install the native arv CLI on Windows, macOS, or Linux with zero external dependencies.',
-        code: `# Windows (PowerShell):
-[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex
-
-# Linux & macOS (bash):
-curl -fsSL https://acos.yashbaviskar.me/install.sh | bash`,
+        body: 'The command below is selected for your operating system. Install the standalone aravanta CLI without cloning this repository.',
+        code: '',
         lang: 'bash',
       },
       {
         id: 'cli-commands',
         title: 'Core Command Structure',
-        body: 'The CLI follows the uniform schema: arv [service] [action] [flags].',
+        body: 'The CLI command is `aravanta [command] [subcommand] [options]`. Run `aravanta --help` to see the commands supported by the installed version.',
         bullets: [
-          'arv auth login: Authenticate via API token or browser OAuth',
-          'arv compute list: List virtual machine instances',
-          'arv k8s get-kubeconfig: Fetch cluster kubeconfig',
-          'arv store upload: Upload objects to S3 storage bucket',
+          'aravanta auth login --email <email>: Sign in with an interactive password prompt',
+          'aravanta compute list: List compute instances returned by the API',
+          'aravanta resource list: Inspect control-plane registry records',
+          'Provider-backed operations require configured providers and explicit confirmation.',
         ],
       },
     ],
@@ -675,6 +623,7 @@ export const DocumentationPage: React.FC<PageProps> = ({
   onGoToConsole,
 }) => {
   const [query, setQuery] = useState('');
+  const cliInstall = getCliInstallCommand();
   const [activeGroup, setActiveGroup] = useState<string>('k8s');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1235,9 +1184,14 @@ export const DocumentationPage: React.FC<PageProps> = ({
                       )}
 
                       {/* Code Block */}
-                      {sec.code && (
+                      {(sec.code || sec.id === 'cli-install') && (
                         <div className="pl-12 pt-2">
-                          <CodeBlock code={sec.code} language={sec.lang || 'bash'} />
+                          <CodeBlock
+                            code={sec.id === 'cli-install'
+                              ? cliInstall?.command ?? 'Choose Windows, macOS, or Linux from the CLI guide to get the matching installer.'
+                              : sec.code ?? ''}
+                            language={sec.id === 'cli-install' ? cliInstall?.label ?? 'CLI installer' : sec.lang || 'bash'}
+                          />
                         </div>
                       )}
                     </section>
@@ -1307,7 +1261,7 @@ export const DocumentationPage: React.FC<PageProps> = ({
                       className="border-white/20 bg-white/5 hover:bg-white/10 text-white font-bold text-sm cursor-pointer"
                       leftIcon={<Terminal className="w-4 h-4 text-brandGold-400" />}
                     >
-                      Web Terminal
+                      API Console
                     </Button>
                   </div>
                 </div>

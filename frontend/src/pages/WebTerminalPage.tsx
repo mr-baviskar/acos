@@ -44,21 +44,21 @@ export const WebTerminalPage: React.FC<PageProps> = ({
               items={[
                 { label: 'Platform', onClick: () => onNavigate?.('home') },
                 { label: 'Developer Tools' },
-                { label: 'Interactive Web Terminal' },
+                { label: 'CLI Guide & API Console' },
               ]}
             />
 
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                LIVE CONTROL PLANE
+                API CONSOLE
               </span>
               <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-200 dark:bg-brandObsidian-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-brandObsidian-700">
-                arv CLI v2.4
+                aravanta CLI v2.0.0
               </span>
               <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-brandGold-500" />
-                Zero-Install Sandbox
+                Not a local OS shell
               </span>
             </div>
           </div>
@@ -75,10 +75,10 @@ export const WebTerminalPage: React.FC<PageProps> = ({
                 <span className="p-1.5 rounded-xl bg-brandGold-500/15 text-brandGold-600 dark:text-brandGold-400 border border-brandGold-500/30 shrink-0">
                   <Terminal className="w-5 h-5" />
                 </span>
-                Interactive Cloud Shell &amp; Terminal Console
+                CLI Guide &amp; Dashboard API Console
               </h1>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 mt-1 max-w-2xl font-medium">
-                Execute cloud commands, manage virtual machines, query Kubernetes pods, inspect S3 buckets, and view real-time API logs directly from your browser.
+                Use the read-only dashboard API console or copy the native CLI installer command for your operating system.
               </p>
             </div>
 
@@ -95,7 +95,7 @@ export const WebTerminalPage: React.FC<PageProps> = ({
                   }`}
                 >
                   <Terminal className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Web Terminal</span>
+                  <span>API Console</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('install')}

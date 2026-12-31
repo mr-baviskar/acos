@@ -93,8 +93,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     { 
       id: 'lp-cli', 
-      label: 'Interactive Web Terminal', 
-      description: 'Live in-browser shell sandbox with arv CLI tools preloaded', 
+      label: 'CLI Guide & API Console',
+      description: 'Dashboard API command console and cross-platform native CLI guide',
       icon: Terminal, 
       group: 'Public Pages & Guides', 
       path: 'cli',
@@ -403,8 +403,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     { 
       id: 'qa-cli', 
-      label: 'Open Cloud Shell / Web Terminal', 
-      description: 'Launch interactive terminal with pre-authenticated arv CLI tools', 
+      label: 'Open CLI Guide & API Console',
+      description: 'Open the dashboard API command console; this is not a local OS shell',
       icon: Terminal, 
       group: 'Quick Actions', 
       path: 'cli' 
