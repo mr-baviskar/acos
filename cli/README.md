@@ -24,6 +24,8 @@ curl.exe -fsSL https://acos.yashbaviskar.me/install.ps1 | Out-String | iex
 curl -fsSL https://acos.yashbaviskar.me/install.sh | bash
 ```
 
+Run the user-installed CLI without `sudo`. If `aravanta` is not found immediately after installation, reload the shell profile named by the installer (for zsh, `source ~/.zshrc`) or open a new terminal.
+
 ### Direct Python Script (Zero Install / Any OS)
 ```bash
 python -c "import urllib.request; urllib.request.urlretrieve('https://acos.yashbaviskar.me/aravanta.py', 'aravanta.py')" && python aravanta.py status

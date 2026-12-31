@@ -193,10 +193,10 @@ fi
 chmod +x "$TARGET"
 
 # Check if ~/.aravanta/bin is in PATH
+SHELL_PROFILE=""
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
-    SHELL_PROFILE=""
     if [ -n "$ZSH_VERSION" ] || [ -f "$HOME/.zshrc" ]; then
       SHELL_PROFILE="$HOME/.zshrc"
     elif [ -f "$HOME/.bashrc" ]; then
@@ -205,8 +205,9 @@ case ":$PATH:" in
       SHELL_PROFILE="$HOME/.profile"
     fi
 
-    if [ -f "$SHELL_PROFILE" ]; then
-      if ! grep -q ".aravanta/bin" "$SHELL_PROFILE"; then
+    if [ -n "$SHELL_PROFILE" ]; then
+      touch "$SHELL_PROFILE"
+      if ! grep -Fq ".aravanta/bin" "$SHELL_PROFILE"; then
         echo "export PATH=\"\\$HOME/.aravanta/bin:\\$PATH\"" >> "$SHELL_PROFILE"
         echo "Added $BIN_DIR to $SHELL_PROFILE"
       fi
@@ -223,7 +224,14 @@ echo ""
 echo "[SUCCESS] Aravanta CLI installed successfully!"
 echo "Location: $TARGET"
 echo ""
-echo "Verify from any terminal:"
+if [ -n "$SHELL_PROFILE" ]; then
+  echo "To use it in this terminal, reload your shell profile:"
+  echo "  . \\"$SHELL_PROFILE\\""
+  echo "Or open a new terminal."
+  echo ""
+fi
+echo "Verify:"
+echo "Run as your user, without sudo."
 echo "  aravanta --version"
 echo "  aravanta status"
 echo "  aravanta auth login --email your-email@example.com"
