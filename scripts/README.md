@@ -8,7 +8,7 @@ The bootstrap command promotes an existing active account only. It never creates
 
 ```bash
 export ARAVANTA_BOOTSTRAP_SUPERADMIN_EMAIL="the-existing-account-email"
-python scripts/promote_superadmin.py --confirm
+python scripts/promote_superadmin.py --account-id "ARV-ACC-000000" --confirm
 ```
 
-Run this only from an operator environment connected to the intended database. The command records an IAM audit event; do not run it against an unconfirmed database.
+The account ID must match the email-matched account. Run this only from an operator environment connected to the intended database. The command records an IAM audit event; do not run it against an unconfirmed database.

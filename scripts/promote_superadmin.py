@@ -17,6 +17,7 @@ from app.services.arvgate.models import AuditLog, User
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm", action="store_true", required=True, help="Confirm this privileged role change")
+    parser.add_argument("--account-id", required=True, help="Expected account ID for the email-matched account")
     args = parser.parse_args()
     email = os.environ.get("ARAVANTA_BOOTSTRAP_SUPERADMIN_EMAIL", "").strip().lower()
     if not email:
@@ -27,6 +28,9 @@ def main() -> int:
         user = db.query(User).filter(func.lower(User.email) == email).with_for_update().first()
         if not user:
             print("No existing account matches ARAVANTA_BOOTSTRAP_SUPERADMIN_EMAIL.", file=sys.stderr)
+            return 1
+        if user.account_id != args.account_id:
+            print("The target account ID does not match the email-matched account.", file=sys.stderr)
             return 1
         if not user.is_active:
             print("The target account is inactive; refusing to promote it.", file=sys.stderr)
