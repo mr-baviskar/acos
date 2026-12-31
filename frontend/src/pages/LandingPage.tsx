@@ -59,6 +59,34 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const getCliInstallCommand = () => {
+  if (typeof navigator === 'undefined') return null;
+
+  const userAgent = navigator.userAgent;
+  if (/Windows NT/i.test(userAgent)) {
+    return {
+      platform: 'Windows · PowerShell',
+      prompt: 'PS>',
+      command: '[Net.ServicePointManager]::SecurityProtocol = 3072; irm https://acos.yashbaviskar.me/install.ps1 | iex',
+    };
+  }
+  if (/Macintosh|Mac OS X/i.test(userAgent) && navigator.maxTouchPoints <= 1) {
+    return {
+      platform: 'macOS · Terminal',
+      prompt: '$',
+      command: 'curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
+    };
+  }
+  if (/Linux|CrOS/i.test(userAgent) && !/Android/i.test(userAgent)) {
+    return {
+      platform: 'Linux · Terminal',
+      prompt: '$',
+      command: 'curl -fsSL https://acos.yashbaviskar.me/install.sh | bash',
+    };
+  }
+  return null;
+};
+
 const ScrollReveal: React.FC<{
   children: React.ReactNode;
   className?: string;
@@ -431,9 +459,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [heroCopied, setHeroCopied] = useState(false);
   const [heroRightTab, setHeroRightTab] = useState<'3d' | 'blade' | 'topology'>('3d');
   const [cliCopied, setCliCopied] = useState(false);
+  const [cliCopyError, setCliCopyError] = useState(false);
   const [selectedEdgeRegion, setSelectedEdgeRegion] = useState<'mumbai' | 'bengaluru' | 'delhi' | 'hyderabad' | 'chennai'>('mumbai');
   const [selectedDevTab, setSelectedDevTab] = useState<'terraform' | 'cli' | 'python' | 'curl'>('terraform');
   const [devSnippetCopied, setDevSnippetCopied] = useState(false);
+  const cliInstall = getCliInstallCommand();
+
+  const copyCliInstallCommand = async () => {
+    const detectedCliInstall = getCliInstallCommand();
+    if (!detectedCliInstall || !navigator.clipboard?.writeText) {
+      setCliCopyError(true);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(detectedCliInstall.command);
+      setCliCopyError(false);
+      setCliCopied(true);
+      window.setTimeout(() => setCliCopied(false), 2000);
+    } catch {
+      setCliCopied(false);
+      setCliCopyError(true);
+    }
+  };
   const [faqCategory, setFaqCategory] = useState<'all' | 'security' | 'storage' | 'gitops' | 'billing' | 'architecture'>('all');
   const [faqSearch, setFaqSearch] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string | null>('rbac');
@@ -621,21 +669,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <motion.div variants={fadeUp} className="pt-0.5">
                   <div className="w-full sm:inline-flex items-center gap-2 p-1.5 pr-2.5 rounded-xl bg-slate-900/95 dark:bg-[#080d16] border border-slate-800 dark:border-brandGold-500/30 text-xs font-mono text-slate-300 shadow-xl backdrop-blur-md flex justify-between max-w-lg">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <span className="px-2 py-0.5 rounded-lg bg-black/60 text-brandGold-400 font-bold border border-white/5 shrink-0 text-[10px] font-mono">$</span>
-                      <span className="text-slate-200 select-all font-semibold font-mono text-[11px] sm:text-xs truncate">
-                        curl -sSL https://get.aravanta.com | bash
+                      <span className="px-2 py-0.5 rounded-lg bg-black/60 text-brandGold-400 font-bold border border-white/5 shrink-0 text-[10px] font-mono">
+                        {cliInstall?.prompt ?? '$'}
+                      </span>
+                      <span className="text-slate-200 select-all font-semibold font-mono text-[11px] sm:text-xs truncate" title={cliInstall?.command}>
+                        {cliInstall?.command ?? 'Desktop CLI install command unavailable on this device'}
                       </span>
                     </div>
+                    <span className="hidden md:inline text-[10px] text-slate-500 font-sans shrink-0">
+                      {cliInstall?.platform ?? 'Unsupported device'}
+                    </span>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText('curl -sSL https://get.aravanta.com | bash && arv login');
-                        setCliCopied(true);
-                        setTimeout(() => setCliCopied(false), 2000);
-                      }}
+                      type="button"
+                      onClick={copyCliInstallCommand}
+                      disabled={!cliInstall}
                       className="ml-2 px-2.5 py-1 rounded-lg text-slate-400 hover:text-brandGold-300 hover:bg-white/5 transition-all cursor-pointer flex items-center gap-1.5 font-sans text-[11px] font-semibold border border-transparent hover:border-brandGold-500/30 shrink-0"
-                      title="Copy quickstart command"
+                      title={cliCopyError ? 'Could not copy the CLI command' : `Copy ${cliInstall?.platform ?? 'CLI'} install command`}
                     >
-                      {cliCopied ? (
+                      {cliCopyError ? (
+                        <span className="text-rose-400">Copy unavailable</span>
+                      ) : cliCopied ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
                           <span className="text-emerald-400">Copied</span>
