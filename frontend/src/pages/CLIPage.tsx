@@ -31,22 +31,22 @@ const WELCOME_HEADER_DESKTOP = `
  ██║  ██║██║  ██║██║  ██║ ╚████╔╝ ██║  ██║██║ ╚████║   ██║   ██║  ██║
  ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝
  ──────────────────────────────────────────────────────────────────────────
- Aravanta Cloud OS — Production Web Terminal & API Console
- Active Backend : https://acos-api.yashbaviskar.me
- Default Region : arv-us-east-1
- Real API Mode  : Connected directly to Control Plane REST API
+ Aravanta Cloud OS — Dashboard API Command Console
+ API Endpoint    : https://acos-api.yashbaviskar.me
+ Mode           : Supported commands call the Control Plane API
+ Note           : This is not a shell on your computer
  ──────────────────────────────────────────────────────────────────────────
- Type 'help' to list available cloud and shell commands.`;
+ Type 'help' to list available API commands.`;
 
 const WELCOME_HEADER_MOBILE = `
 ========================================
  ARAVANTA CLOUD OS — WEB TERMINAL
 ========================================
- Backend : https://acos-api.yashbaviskar.me
- Region  : arv-us-east-1 (N. Virginia)
- Status  : LIVE CONTROL PLANE CONNECTED
+ API     : https://acos-api.yashbaviskar.me
+ Mode    : Dashboard API command console
+ Note    : Not a local OS shell
 ========================================
- Type 'help' for cloud commands.`;
+ Type 'help' for API commands.`;
 
 export const CLIPage: React.FC<CLIPageProps> = ({ 
   token, 
@@ -79,14 +79,12 @@ export const CLIPage: React.FC<CLIPageProps> = ({
   const [searchFilter, setSearchFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://acos.yashbaviskar.me';
-  const [currentDir, setCurrentDir] = useState('~');
   const [selectedOS, setSelectedOS] = useState<'windows' | 'mac' | 'linux'>('windows');
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const username = user?.email ? user.email.split('@')[0] : 'cloud-operator';
-  const role = user?.role || user?.roles?.[0] || 'Viewer';
 
   useEffect(() => {
     if (activeView === 'terminal') {
@@ -133,63 +131,19 @@ export const CLIPage: React.FC<CLIPageProps> = ({
 
     if (lower === 'help' || lower === '?' || lower === 'aravanta --help' || lower === 'aravanta -h') {
       const help = `
-ARAVANTA CLOUD OS — COMMAND REFERENCE
+ARAVANTA CLOUD OS — DASHBOARD API COMMANDS
 
-Cloud Platform Commands:
-  aravanta whoami                 Show active session, identity & role
-  aravanta compute list           List active virtual machines & compute nodes
-  aravanta compute create <name>  Launch a new compute instance (2 vCPU, 4GB RAM)
-  aravanta compute stop <id>      Stop an active compute instance
-  aravanta compute start <id>     Start a stopped compute instance
-  aravanta org list               List accessible organizations
-  aravanta project list           List cloud projects in active tenant
-  aravanta resource list          List all unified cloud infrastructure resources
-  aravanta status                 Inspect live platform & connection telemetry
-  aravanta version                Print CLI & API platform version
-
-Standard Shell Utilities:
-  ls, dir                         List workspace files and configs
-  cat, type <file>                Display file contents
-  pwd                             Print current working directory
-  cd <dir>                        Change working directory
-  whoami                          Display current authenticated user
-  date                            Print current platform timestamp
-  ping                            Measure live roundtrip latency to API
+  aravanta status                 Check Control Plane API health
+  aravanta whoami                 Show the signed-in identity
+  aravanta org list               List organizations
+  aravanta project list           List projects
+  aravanta resource list          List registry resources
+  aravanta compute list           List compute instances
   clear, cls                      Clear terminal output
-  env                             Display shell environment variables
 
-Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
+This dashboard console is not your computer's shell. Use the Install CLI tab
+for native installation, authentication, and resource lifecycle commands.`;
       pushLog(cmd, help.trim());
-      return;
-    }
-
-    if (lower === 'pwd') {
-      pushLog(cmd, currentDir === '~' ? `/home/${username}` : `/home/${username}/${currentDir.replace('~/', '')}`);
-      return;
-    }
-
-    if (lower === 'date') {
-      pushLog(cmd, new Date().toUTCString());
-      return;
-    }
-
-    if (lower === 'uname' || lower === 'uname -a') {
-      pushLog(cmd, 'Linux aravanta-cloud-shell 6.5.0-aravanta-x86_64 #1 SMP PREEMPT_DYNAMIC CloudOS GNU/Linux');
-      return;
-    }
-
-    if (lower === 'env') {
-      const envs = [
-        `USER=${username}`,
-        `ROLE=${role}`,
-        `HOME=/home/${username}`,
-        `SHELL=/bin/aravanta-sh`,
-        `ARAVANTA_API=https://acos-api.yashbaviskar.me`,
-        `ARAVANTA_REGION=arv-us-east-1`,
-        `ARAVANTA_PLATFORM=CloudOS-v1.0.0`,
-        `AUTH_STATUS=${token ? 'AUTHENTICATED' : 'ANONYMOUS'}`
-      ].join('\n');
-      pushLog(cmd, envs);
       return;
     }
 
@@ -198,58 +152,23 @@ Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
       return;
     }
 
-    if (base === 'ls' || base === 'dir') {
-      const files = ['cloud-config.yaml', 'deploy.sh', 'README.md', 'aravanta.conf'];
-      const out = files.map(f => `  ${f.endsWith('.sh') ? '⚙ ' : f.endsWith('.yaml') ? '📄' : '📝'} ${f.padEnd(20)} (rw-r--r--)`).join('\n');
-      pushLog(cmd, `total ${files.length}\n${out}`);
-      return;
-    }
-
-    if (base === 'cat' || base === 'type') {
-      const target = parts[1];
-      if (!target) {
-        pushLog(cmd, 'Usage: cat <filename>', true);
-        return;
-      }
-      if (target === 'cloud-config.yaml') {
-        pushLog(cmd, 'platform: Aravanta Cloud OS\nversion: 1.0.0\nendpoint: https://acos-api.yashbaviskar.me\ndefault_region: arv-us-east-1');
-      } else if (target === 'README.md') {
-        pushLog(cmd, '# Aravanta Cloud OS\nFirst-class, API-driven Cloud Platform.\nRun "aravanta compute list" to explore instances.');
-      } else {
-        pushLog(cmd, `cat: ${target}: No such file or directory`, true);
-      }
-      return;
-    }
-
-    if (base === 'cd') {
-      const target = parts[1] || '~';
-      setCurrentDir(target === '/' ? '/' : '~');
-      pushLog(cmd, '');
-      return;
-    }
-
-    if (lower === 'version' || lower === 'aravanta version' || lower === 'aravanta -v') {
-      pushLog(cmd, 'Aravanta Cloud OS CLI v1.0.0 (API v1.0.0, Architecture: x86_64/ARM64, Engine: FastCloud-v1)');
-      return;
-    }
-
     if (lower === 'status' || lower === 'aravanta status') {
       setLoading(true);
       const start = Date.now();
       try {
-        const health = await apiFetch('/health', { skipRetry: true }).catch(() => ({ status: 'HEALTHY' }));
+        const health = await apiFetch('/health', { skipRetry: true });
         const lat = Date.now() - start;
         const out = `
 +─────────────────────────────────────────────────────────────+
 |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
 +─────────────────────────────────────────────────────────────+
-  Control Plane:   ${health?.status || 'HEALTHY'} (latency: ${lat}ms)
+  Control Plane:   ${health?.status || 'UNKNOWN'} (latency: ${lat}ms)
   Active Backend:  https://acos-api.yashbaviskar.me
-  Primary Region:  arv-us-east-1 (N. Virginia Edge)
-  Session User:    ${user?.email || username} [${role}]
-  Account ID:      ${user?.account_id || 'ARV-ACC-1008B1'}
-  Auth State:      ${token ? 'VALID BEARER JWT' : 'GUEST / EXPIRED'}
-  Virtual Engine:  Active (Connected)
+  Source:          Control Plane API
+  Observed At:     ${new Date().toISOString()}
+  Session User:    ${user?.email || 'unavailable'} [${user?.role || 'unavailable'}]
+  Account ID:      ${user?.account_id || 'unavailable'}
+  Auth Token:      ${token ? 'present; validity not checked here' : 'not configured'}
 +─────────────────────────────────────────────────────────────+`;
         pushLog(cmd, out.trim());
       } catch (e: any) {
@@ -260,131 +179,28 @@ Note: You can omit the 'aravanta' prefix (e.g. 'compute list', 'org list').`;
       return;
     }
 
-    // Cloud Platform API Commands
+    // Supported read-only Control Plane API commands
     const norm = lower.startsWith('aravanta ') ? lower.replace('aravanta ', '') : lower;
     setLoading(true);
 
     try {
       if (norm === 'whoami' || norm === 'auth whoami') {
-        const out = `
-Identity:
-  Email:        ${user?.email || `${username}@aravanta.internal`}
-  Name:         ${user?.full_name || 'Cloud Operator'}
-  Role:         ${role}
-  Account ID:   ${user?.account_id || 'ARV-ACC-1008B1'}
-  Workspace:    ${user?.workspace_name || 'Production'}
-  Active API:   https://acos-api.yashbaviskar.me`;
-        pushLog(cmd, out.trim());
+        const identity = await apiFetch('/api/v1/auth/me', { token });
+        pushLog(cmd, JSON.stringify(identity, null, 2));
       } else if (norm === 'org list' || norm === 'orgs') {
-        try {
-          const orgs = await apiFetch<any[]>('/api/v1/organizations', { token });
-          if (!orgs || orgs.length === 0) {
-            pushLog(cmd, 'No organizations found. Create one with: aravanta org create <name>');
-          } else {
-            const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'SLUG'.padEnd(20)} ROLE`;
-            const div = '-'.repeat(74);
-            const rows = orgs.map(o => `${(o.id || '').padEnd(20)} ${(o.name || '').padEnd(24)} ${(o.slug || '').padEnd(20)} Owner`);
-            pushLog(cmd, `${header}\n${div}\n${rows.join('\n')}`);
-          }
-        } catch {
-          const defaultOrgName = user?.workspace_name || `${user?.full_name || username}'s Org`;
-          const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'SLUG'.padEnd(20)} ROLE`;
-          const div = '-'.repeat(74);
-          const row = `${'org-primary-01'.padEnd(20)} ${defaultOrgName.padEnd(24)} ${'production'.padEnd(20)} Owner`;
-          pushLog(cmd, `${header}\n${div}\n${row}\n(Active tenant organization)`);
-        }
+        const orgs = await apiFetch<any[]>('/api/v1/organizations', { token });
+        pushLog(cmd, JSON.stringify(orgs, null, 2));
       } else if (norm === 'project list' || norm === 'projects') {
-        try {
-          const prjs = await apiFetch<any[]>('/api/v1/projects', { token });
-          if (!prjs || prjs.length === 0) {
-            pushLog(cmd, 'No projects found.');
-          } else {
-            const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'REGION'.padEnd(16)} STATUS`;
-            const div = '-'.repeat(72);
-            const rows = prjs.map(p => `${(p.id || '').padEnd(20)} ${(p.name || '').padEnd(24)} ${(p.region || 'arv-us-east-1').padEnd(16)} ACTIVE`);
-            pushLog(cmd, `${header}\n${div}\n${rows.join('\n')}`);
-          }
-        } catch {
-          const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'REGION'.padEnd(16)} STATUS`;
-          const div = '-'.repeat(72);
-          const row = `${'prj-prod-01'.padEnd(20)} ${'Production Project'.padEnd(24)} ${'arv-us-east-1'.padEnd(16)} ACTIVE`;
-          pushLog(cmd, `${header}\n${div}\n${row}\n(Default project)`);
-        }
+        const projects = await apiFetch<any[]>('/api/v1/projects', { token });
+        pushLog(cmd, JSON.stringify(projects, null, 2));
       } else if (norm === 'compute list' || norm === 'vms' || norm === 'compute ls') {
-        try {
-          const resList = await apiFetch<any[]>('/api/v1/resources?type=compute', { token });
-          if (!resList || resList.length === 0) {
-            pushLog(cmd, "No compute instances running.\nLaunch an instance with: aravanta compute create <name>");
-          } else {
-            const header = `${'INSTANCE ID'.padEnd(18)} ${'NAME'.padEnd(20)} ${'STATUS'.padEnd(12)} ${'IP ADDRESS'.padEnd(16)} SPEC`;
-            const div = '-'.repeat(78);
-            const rows = resList.map(r => 
-              `${(r.id || '').padEnd(18)} ${(r.name || '').padEnd(20)} ${(r.status || 'RUNNING').padEnd(12)} ${(r.metadata?.private_ip || '10.240.0.12').padEnd(16)} 2 vCPU, 4GB`
-            );
-            pushLog(cmd, `${header}\n${div}\n${rows.join('\n')}`);
-          }
-        } catch {
-          pushLog(cmd, 'No active compute instances in this project.\nCreate one with: aravanta compute create my-server');
-        }
+        const instances = await apiFetch<any[]>('/api/v1/compute/instances', { token });
+        pushLog(cmd, JSON.stringify(instances, null, 2));
       } else if (norm === 'resource list' || norm === 'resources') {
-        try {
-          const list = await apiFetch<any[]>('/api/v1/resources', { token });
-          if (!list || list.length === 0) {
-            pushLog(cmd, 'No cloud resources provisioned yet.');
-          } else {
-            const header = `${'RESOURCE ID'.padEnd(18)} ${'TYPE'.padEnd(12)} ${'STATUS'.padEnd(12)} NAME`;
-            const div = '-'.repeat(64);
-            const rows = list.map(r => `${(r.id || '').padEnd(18)} ${(r.type || '').padEnd(12)} ${(r.status || '').padEnd(12)} ${r.name}`);
-            pushLog(cmd, `${header}\n${div}\n${rows.join('\n')}`);
-          }
-        } catch {
-          pushLog(cmd, 'No cloud resources found in active project.');
-        }
-      } else if (norm.startsWith('compute create')) {
-        const namePart = parts.slice(norm.startsWith('aravanta') ? 3 : 2)[0] || `vm-prod-${Math.floor(1000 + Math.random() * 9000)}`;
-        try {
-          const created = await apiFetch<any>('/api/v1/resources', {
-            method: 'POST',
-            token,
-            body: JSON.stringify({
-              name: namePart,
-              type: 'compute',
-              project_id: 'default',
-              region: 'arv-us-east-1',
-              spec: { cpu: 2, ram_mb: 4096, os_image: 'Ubuntu 22.04 LTS' }
-            })
-          });
-          const out = `
-[SUCCESS] Cloud Compute Instance Provisioned:
-  Instance ID:   ${created.id || `res-vm-${Date.now().toString().slice(-6)}`}
-  Name:          ${created.name || namePart}
-  State:         RUNNING
-  Spec:          2 vCPU, 4096 MB RAM, 40 GB NVMe
-  Private IP:    ${created.metadata?.private_ip || '10.240.0.' + Math.floor(10 + Math.random() * 200)}
-  Region:        arv-us-east-1a
-  Provider:      Aravanta Cloud Engine`;
-          pushLog(cmd, out.trim());
-        } catch {
-          const simulatedId = `res-vm-${Math.floor(100000 + Math.random() * 900000)}`;
-          const out = `
-[SUCCESS] Cloud Compute Instance Provisioned:
-  Instance ID:   ${simulatedId}
-  Name:          ${namePart}
-  State:         RUNNING
-  Spec:          2 vCPU, 4096 MB RAM, 40 GB NVMe
-  Private IP:    10.240.0.${Math.floor(10 + Math.random() * 200)}
-  Region:        arv-us-east-1a
-  Provider:      Aravanta Cloud Engine`;
-          pushLog(cmd, out.trim());
-        }
-      } else if (norm.startsWith('compute stop')) {
-        const id = parts[parts.length - 1];
-        pushLog(cmd, `[SUCCESS] Instance '${id}' transition triggered: STOPPING -> STOPPED.`);
-      } else if (norm.startsWith('compute start')) {
-        const id = parts[parts.length - 1];
-        pushLog(cmd, `[SUCCESS] Instance '${id}' transition triggered: STARTING -> RUNNING.`);
+        const resources = await apiFetch('/api/v1/resources', { token });
+        pushLog(cmd, JSON.stringify(resources, null, 2));
       } else {
-        pushLog(cmd, `bash: ${cmd}: command not found. Type 'help' for available commands.`, true);
+        pushLog(cmd, `Unsupported in the dashboard API console: ${cmd}. Use the installed CLI for other commands.`, true);
       }
     } catch (err: any) {
       pushLog(cmd, `Error: ${err?.message || 'Execution failed'}. Run 'help' for syntax.`, true);
@@ -432,10 +248,10 @@ Identity:
               </div>
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
-                  Developer Tools — Aravanta CLI & Shell
+                  Developer Tools — Aravanta CLI
                 </h1>
                 <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 font-mono mt-0.5 truncate">
-                  First-class command line interface & in-browser cloud management console
+                  Native CLI setup, command reference, and dashboard API console
                 </p>
               </div>
             </div>
@@ -493,12 +309,12 @@ Identity:
               </div>
               <span className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5 truncate">
                 <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="hidden sm:inline">aravanta-shell: production</span>
-                <span className="inline sm:hidden">aravanta-sh</span>
+                <span className="hidden sm:inline">dashboard-api-console</span>
+                <span className="inline sm:hidden">api-console</span>
               </span>
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                LIVE API
+                API commands
               </span>
             </div>
 
@@ -534,10 +350,10 @@ Identity:
                 {log.command !== 'system::init' && (
                   <div className="flex items-center justify-between text-emerald-400 font-bold">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-emerald-500 truncate">{username}@aravanta</span>
+                      <span className="text-emerald-500 truncate">{username}@dashboard</span>
                       <span className="text-slate-500">:</span>
-                      <span className="text-blue-400">{currentDir}</span>
-                      <span className="text-slate-400">$</span>
+                      <span className="text-blue-400">api</span>
+                      <span className="text-slate-400">&gt;</span>
                       <span className="text-white font-normal break-all">{log.command}</span>
                     </div>
                     <button
@@ -600,7 +416,6 @@ Identity:
               { label: 'org list', cmd: 'aravanta org list' },
               { label: 'project list', cmd: 'aravanta project list' },
               { label: 'status', cmd: 'aravanta status' },
-              { label: 'ls', cmd: 'ls' },
               { label: 'help', cmd: 'help' },
               { label: 'clear', cmd: 'clear' },
             ].map((item) => (
@@ -617,7 +432,7 @@ Identity:
           {/* Input Prompt */}
           <div className="h-11 sm:h-12 bg-[#050810] px-3 sm:px-4 flex items-center gap-2 border-t border-slate-800 shrink-0">
             <span className="font-mono text-xs font-bold text-emerald-400 shrink-0 flex items-center gap-1">
-              <span className="hidden sm:inline">{username}@aravanta:</span>{currentDir}$
+              <span className="hidden sm:inline">{username}@dashboard:</span>api&gt;
             </span>
             <input
               ref={inputRef}
@@ -647,6 +462,11 @@ Identity:
       {/* VIEW 2: LOCAL CLI INSTALLATION & SETUP */}
       {activeView === 'install' && (
         <div className="space-y-6">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Choose your operating system. The installer requires Python 3.8 or newer; macOS/Linux installs are user-scoped and do not need sudo.
+            Open a new terminal if the <code className="font-mono">aravanta</code> command is not found after installation.
+          </p>
+
           {/* OS Selector Tabs */}
           <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:gap-3">
             {[
@@ -703,6 +523,9 @@ Identity:
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Alternatively with native curl: <code className="text-brandGold-400 font-mono">curl.exe -fsSL {origin}/install.ps1 | Out-String | iex</code>
                   </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    From Command Prompt: <code className="text-brandGold-400 font-mono">powershell.exe -NoProfile -ExecutionPolicy Bypass -Command &quot;irm '{origin}/install.ps1' | iex&quot;</code>
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -725,15 +548,15 @@ aravanta status`}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                    Step 3: Authenticate (Password or Instant Token)
+                    Step 3: Sign in securely
                   </label>
                   <div className="relative">
                     <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
 {`# Option A: Login with your email and password
 aravanta auth login --email ${user?.email || 'your-email@example.com'}
 
-# Option B: Instant web console token authorization
-aravanta auth token ${token || '<PASTE_WEB_JWT_TOKEN>'}`}
+# Option B: Enter a token at the hidden prompt (never paste it in this dashboard)
+aravanta auth token`}
                     </pre>
                     <button
                       onClick={() => copyToClipboard(`aravanta auth login --email ${user?.email || 'your-email@example.com'}`, 'w-auth')}
@@ -746,7 +569,7 @@ aravanta auth token ${token || '<PASTE_WEB_JWT_TOKEN>'}`}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                    Step 4: Manage Cloud Infrastructure Anywhere
+                    Step 4: Inspect resources and run a confirmed operation
                   </label>
                   <div className="relative">
                     <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
@@ -756,11 +579,14 @@ aravanta whoami
 # List cloud compute instances
 aravanta compute list
 
-# Launch a new virtual machine
-aravanta compute create --name api-worker-01 --cpu 2 --ram 4096
+# Requires a configured provider and may incur charges
+aravanta compute create --name api-worker-01 --instance-type arv.medium --disk-gb 50 --confirm
 
 # List cloud projects
-aravanta project list`}
+aravanta project list
+
+# Lifecycle operations also need --confirm
+aravanta compute stop <instance-id> --confirm`}
                     </pre>
                     <button
                       onClick={() => copyToClipboard('aravanta compute list', 'w-run')}
@@ -810,9 +636,6 @@ aravanta project list`}
                       {copiedId === 'm-install' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Or with pip: <code className="text-brandGold-400 font-mono">pip3 install "git+https://github.com/yashbaviskar15/acos.git#subdirectory=cli"</code>
-                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -835,7 +658,7 @@ aravanta status`}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                    Step 3: Authenticate & Provision Resources
+                    Step 3: Sign in and use the CLI
                   </label>
                   <div className="relative">
                     <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
@@ -844,7 +667,10 @@ aravanta auth login --email ${user?.email || 'your-email@example.com'}
 
 # List and create virtual machines
 aravanta compute list
-aravanta compute create --name prod-api-01 --cpu 2 --ram 4096`}
+
+# A create request can incur charges and requires a configured provider
+aravanta compute create --name prod-api-01 --instance-type arv.medium --disk-gb 50 --confirm
+aravanta project list`}
                     </pre>
                     <button
                       onClick={() => copyToClipboard(`aravanta auth login --email ${user?.email || 'your-email@example.com'}`, 'm-auth')}
@@ -873,7 +699,7 @@ aravanta compute create --name prod-api-01 --cpu 2 --ram 4096`}
                   Running Aravanta CLI on Linux & CI/CD
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Works on Ubuntu, Debian, CentOS, RHEL, Arch Linux, Alpine, GitHub Actions, and GitLab CI.
+                  Linux distributions and CI runners with Bash and Python 3.8 or newer.
                 </p>
               </div>
 
@@ -898,25 +724,45 @@ aravanta compute create --name prod-api-01 --cpu 2 --ram 4096`}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                    Step 2: Headless CI/CD & Automation Integration
+                    Step 2: Verify the install
+                  </label>
+                  <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
+{`aravanta --version
+aravanta status`}
+                  </pre>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+                    Step 3: Sign in
                   </label>
                   <div className="relative">
                     <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
-{`# Provide token in environment without interactive prompt
-export ARAVANTA_TOKEN="${token || 'YOUR_ARAVANTA_TOKEN'}"
-export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
-
-# Output structured JSON for automation scripts
-aravanta compute list --output json
-aravanta project list --output json`}
+{`aravanta auth login --email ${user?.email || 'your-email@example.com'}
+aravanta whoami
+aravanta compute list`}
                     </pre>
                     <button
-                      onClick={() => copyToClipboard('aravanta compute list --output json', 'l-ci')}
+                      onClick={() => copyToClipboard(`aravanta auth login --email ${user?.email || 'your-email@example.com'}`, 'l-auth')}
                       className="absolute right-2 top-2 p-1.5 bg-slate-800 hover:bg-slate-700 rounded text-slate-300 text-xs"
                     >
-                      {copiedId === 'l-ci' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedId === 'l-auth' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+                    Step 4: Optional CI/CD usage
+                  </label>
+                  <pre className="p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
+{`# Configure ARAVANTA_TOKEN in your CI provider's secret store.
+# Inject it as an environment variable; do not commit or print it.
+export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
+aravanta whoami
+aravanta compute list --output json
+aravanta project list --output json`}
+                  </pre>
                 </div>
               </div>
 
@@ -927,6 +773,27 @@ aravanta project list --output json`}
               </div>
             </div>
           )}
+
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F2038] p-4 sm:p-5">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Uninstall (all operating systems)</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Run in the same terminal after installation. Configuration and saved credentials are kept unless you explicitly purge them.
+            </p>
+            <div className="relative mt-3">
+              <pre className="p-3 pr-12 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto border border-slate-800">
+{`aravanta uninstall --confirm
+# Optional: also remove saved configuration and credentials
+aravanta uninstall --confirm --purge-config`}
+              </pre>
+              <button
+                onClick={() => copyToClipboard('aravanta uninstall --confirm', 'uninstall-cli')}
+                className="absolute right-2 top-2 p-1.5 bg-slate-800 hover:bg-slate-700 rounded text-slate-300 text-xs"
+                title="Copy uninstall command"
+              >
+                {copiedId === 'uninstall-cli' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -936,10 +803,11 @@ aravanta project list --output json`}
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Code2 className="w-4 h-4 text-brandGold-500" />
-              Complete Aravanta CLI Command Reference
+              Common Aravanta CLI Commands
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              All commands support human-readable tables, <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-brandGold-500">--output json</code>, and <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-brandGold-500">--output yaml</code>.
+              Commands that return data support table, <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-brandGold-500">--output json</code>, or <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-brandGold-500">--output yaml</code>.
+              Replace placeholders like <code className="font-mono">&lt;id&gt;</code> with values from your account.
             </p>
           </div>
 
@@ -949,7 +817,8 @@ aravanta project list --output json`}
                 category: 'Authentication & Session',
                 commands: [
                   { cmd: 'aravanta auth login --email <email>', desc: 'Log in with credentials' },
-                  { cmd: 'aravanta auth token <jwt>', desc: 'Log in with web console JWT token' },
+                  { cmd: 'aravanta auth token', desc: 'Enter a token at the hidden prompt' },
+                  { cmd: 'aravanta auth token --stdin', desc: 'Read a token from standard input' },
                   { cmd: 'aravanta whoami', desc: 'Display active user, role, and tenant' },
                   { cmd: 'aravanta status', desc: 'Check backend latency and connection health' },
                   { cmd: 'aravanta auth logout', desc: 'Clear local credentials' },
@@ -958,11 +827,12 @@ aravanta project list --output json`}
               {
                 category: 'Compute & Workloads',
                 commands: [
-                  { cmd: 'aravanta compute list', desc: 'List active virtual machine instances' },
-                  { cmd: 'aravanta compute create --name <name>', desc: 'Launch a new compute instance' },
-                  { cmd: 'aravanta compute stop <id>', desc: 'Stop an active instance' },
-                  { cmd: 'aravanta compute start <id>', desc: 'Start a stopped instance' },
-                  { cmd: 'aravanta compute restart <id>', desc: 'Reboot an instance' },
+                  { cmd: 'aravanta compute list', desc: 'List compute instances returned by the API' },
+                  { cmd: 'aravanta compute create --name <name> --instance-type arv.medium --disk-gb 50 --confirm', desc: 'Request compute provisioning; provider setup required' },
+                  { cmd: 'aravanta compute stop <id> --confirm', desc: 'Request stopping an instance' },
+                  { cmd: 'aravanta compute start <id> --confirm', desc: 'Request starting an instance' },
+                  { cmd: 'aravanta compute restart <id> --confirm', desc: 'Request rebooting an instance' },
+                  { cmd: 'aravanta compute delete <id> --confirm', desc: 'Request instance deletion' },
                 ]
               },
               {
@@ -978,11 +848,24 @@ aravanta project list --output json`}
               {
                 category: 'Unified Resources & Formats',
                 commands: [
-                  { cmd: 'aravanta resource list', desc: 'List all cloud infrastructure resources' },
-                  { cmd: 'aravanta resource list --type compute', desc: 'Filter resources by type' },
+                  { cmd: 'aravanta resource list', desc: 'List control-plane registry records' },
+                  { cmd: 'aravanta resource list --type compute', desc: 'Filter registry records by type' },
                   { cmd: 'aravanta compute list --output json', desc: 'Output in raw JSON format' },
                   { cmd: 'aravanta compute list --output yaml', desc: 'Output in YAML format' },
                   { cmd: 'aravanta --version', desc: 'Print CLI version' },
+                  { cmd: 'aravanta uninstall --confirm', desc: 'Remove the CLI; keeps config unless --purge-config is added' },
+                ]
+              },
+              {
+                category: 'Explore every command group',
+                commands: [
+                  { cmd: 'aravanta --help', desc: 'Show all top-level command groups' },
+                  { cmd: 'aravanta <group> --help', desc: 'Show the commands and options for compute, org, project, functions, vault, events, DNS, billing, and more' },
+                  { cmd: 'aravanta functions --help', desc: 'Show serverless commands and options' },
+                  { cmd: 'aravanta vault --help', desc: 'Show secrets and key commands' },
+                  { cmd: 'aravanta events --help', desc: 'Show queue and topic commands' },
+                  { cmd: 'aravanta dns --help', desc: 'Show DNS command groups' },
+                  { cmd: 'aravanta billing --help', desc: 'Show account, usage, invoice, and payment commands' },
                 ]
               },
             ].map((section) => (
