@@ -6,7 +6,7 @@ A full-stack cloud operations platform built with React + TypeScript (frontend) 
 
 | | Link |
 |---|---|
-| Frontend | https://aravantacos.vercel.app/ |
+| Frontend | https://acos.yashbaviskar.me |
 | Backend API | https://arv-backend.vercel.app/ |
 | API Docs (Swagger) | https://arv-backend.vercel.app/docs |
 
