@@ -45,13 +45,109 @@ def test_cli_parser_subcommands():
     assert args.name == "Test Org"
 
     # Test compute create
-    args = parser.parse_args(["compute", "create", "--name", "worker-01", "--cpu", "4", "--ram", "8192", "--json"])
+    args = parser.parse_args([
+        "compute", "create", "--name", "worker-01",
+        "--instance-type", "c6i.large", "--disk-gb", "80",
+        "--confirm", "--json"
+    ])
     assert args.command == "compute"
     assert args.compute_action == "create"
     assert args.name == "worker-01"
-    assert args.cpu == 4
-    assert args.ram == 8192
+    assert args.instance_type == "c6i.large"
+    assert args.disk_gb == 80
+    assert args.confirm is True
     assert args.json is True
+
+    args = parser.parse_args(["--json", "--api-url", "https://api.example.test", "compute", "list"])
+    assert args.json is True
+    assert args.api_url == "https://api.example.test"
+
+
+def test_main_handles_missing_confirmation(monkeypatch, capsys):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    monkeypatch.setattr(aravanta, "load_config", lambda: {})
+    assert aravanta.main(["compute", "stop", "instance-1"]) == 1
+    assert "--confirm" in capsys.readouterr().err
+
+
+def test_compute_get_encodes_resource_id(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    args = aravanta.build_parser().parse_args([
+        "compute", "get", "id/with/slash", "--output", "table",
+        "--api-url", "https://api.example.test"
+    ])
+    paths = []
+    monkeypatch.setattr(aravanta, "api_request", lambda method, path, **kwargs: paths.append(path) or {})
+    aravanta.cmd_compute(args, {})
+    assert paths == ["/api/v1/compute/instances/id%2Fwith%2Fslash"]
+
+
+def test_function_create_uses_backend_field_names(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    args = aravanta.build_parser().parse_args([
+        "functions", "create", "--name", "worker", "--runtime", "python3.11",
+        "--handler", "main.handler", "--memory", "256", "--timeout", "20",
+        "--confirm", "--api-url", "https://api.example.test"
+    ])
+    requests = []
+    monkeypatch.setattr(aravanta, "api_request", lambda method, path, body=None, **kwargs: requests.append(body) or {})
+    aravanta.cmd_functions(args, {})
+    assert requests == [{
+        "name": "worker",
+        "runtime": "python3.11",
+        "handler": "main.handler",
+        "memory_mb": 256,
+        "timeout_seconds": 20,
+    }]
+
+
+def test_event_queue_create_uses_backend_field_name(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    requests = []
+    monkeypatch.setattr(aravanta, "load_config", lambda: {})
+    monkeypatch.setattr(aravanta, "api_request", lambda method, path, body=None, **kwargs: requests.append(body) or {})
+    assert aravanta.main([
+        "--json", "events", "queues", "create", "--name", "jobs", "--type", "FIFO", "--confirm"
+    ]) == 0
+    assert requests == [{"name": "jobs", "queue_type": "FIFO"}]
+
+
+def test_dns_zone_create_uses_backend_field_name(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    requests = []
+    monkeypatch.setattr(aravanta, "load_config", lambda: {})
+    monkeypatch.setattr(aravanta, "api_request", lambda method, path, body=None, **kwargs: requests.append(body) or {})
+    assert aravanta.main([
+        "dns", "zones", "create", "--domain", "example.test", "--confirm"
+    ]) == 0
+    assert requests == [{"domain_name": "example.test"}]
+
+
+def test_write_request_is_not_retried(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    calls = []
+
+    def fail_request(request, timeout):
+        calls.append(request.get_method())
+        raise aravanta.urllib.error.URLError("offline")
+
+    monkeypatch.setattr(aravanta, "load_config", lambda: {"api_url": "https://example.invalid"})
+    monkeypatch.setattr(aravanta.urllib.request, "urlopen", fail_request)
+    with pytest.raises(aravanta.CLIError):
+        aravanta.api_request("POST", "/api/v1/test", {})
+    assert calls == ["POST"]
 
 
 def test_cli_format_output(capsys):
@@ -77,5 +173,5 @@ def test_cli_format_output(capsys):
     # Test YAML formatting
     aravanta.format_output(test_data[0], "yaml")
     captured = capsys.readouterr()
-    assert "id: res-1" in captured.out
-    assert "status: RUNNING" in captured.out
+    assert '"id": "res-1"' in captured.out
+    assert '"status": "RUNNING"' in captured.out

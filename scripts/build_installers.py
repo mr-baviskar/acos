@@ -33,18 +33,25 @@ $ProgressPreference = 'SilentlyContinue'
 Write-Host "`n=== ARAVANTA CLOUD OS CLI INSTALLER ===" -ForegroundColor Cyan
 Write-Host "Setting up native Aravanta Cloud CLI for Windows...`n" -ForegroundColor DarkGray
 
-# 1. Check for Python
-$pythonCmd = $null
+# 1. Check for Python 3.8+
+$pythonExe = $null
+$pythonPrefixArgs = @()
 if (Get-Command python -ErrorAction SilentlyContinue) {{
-    $pythonCmd = "python"
+    $pythonExe = (Get-Command python).Source
 }} elseif (Get-Command py -ErrorAction SilentlyContinue) {{
-    $pythonCmd = "py -3"
+    $pythonExe = (Get-Command py).Source
+    $pythonPrefixArgs = @("-3")
 }}
 
-if (-not $pythonCmd) {{
+if (-not $pythonExe) {{
     Write-Warning "Python 3 is required but was not found on your PATH."
     Write-Host "Please install Python from https://python.org or run:" -ForegroundColor Yellow
     Write-Host "  winget install Python.Python.3.11" -ForegroundColor Green
+    Exit 1
+}}
+& $pythonExe @pythonPrefixArgs -c "import sys; raise SystemExit(sys.version_info < (3, 8))"
+if ($LASTEXITCODE -ne 0) {{
+    Write-Error "Python 3.8 or newer is required."
     Exit 1
 }}
 
@@ -97,6 +104,15 @@ if (-not $downloaded) {{
     }}
 }}
 
+if ($downloaded) {{
+    try {{
+        & $pythonExe @pythonPrefixArgs "$aravantaPy" --version *> $null
+        $downloaded = ($LASTEXITCODE -eq 0)
+    }} catch {{
+        $downloaded = $false
+    }}
+}}
+
 # Fallback to embedded payload if network is restricted
 if (-not $downloaded) {{
     Write-Host "Unpacking self-contained Aravanta CLI engine..." -ForegroundColor Gray
@@ -104,17 +120,22 @@ if (-not $downloaded) {{
     $bytes = [System.Convert]::FromBase64String($b64Payload)
     [System.IO.File]::WriteAllBytes($aravantaPy, $bytes)
 }}
+& $pythonExe @pythonPrefixArgs "$aravantaPy" --version *> $null
+if ($LASTEXITCODE -ne 0) {{
+    Write-Error "The installed CLI could not be started."
+    Exit 1
+}}
 
 # 4. Generate Windows CMD shim
-$cmdContent = @"
-@echo off
-$pythonCmd "%~dp0aravanta.py" %*
-"@
+$pythonArgsText = ($pythonPrefixArgs | ForEach-Object {{ '"' + $_ + '"' }}) -join " "
+$pythonArgsPowerShell = "@(" + (($pythonPrefixArgs | ForEach-Object {{ "'" + $_.Replace("'", "''") + "'" }}) -join ", ") + ")"
+$cmdContent = "@echo off`r`n`"$pythonExe`" $pythonArgsText `"%~dp0aravanta.py`" %*`r`n"
 [System.IO.File]::WriteAllText($aravantaCmd, $cmdContent)
 
 # 5. Generate PowerShell shim
 $psContent = @"
-& $pythonCmd "`$PSScriptRoot\\aravanta.py" `$args
+`$pythonArgs = $pythonArgsPowerShell
+& "$pythonExe" @pythonArgs "`$PSScriptRoot\\aravanta.py" `$args
 "@
 [System.IO.File]::WriteAllText($aravantaPs1, $psContent)
 
@@ -157,6 +178,10 @@ if ! command -v python3 >/dev/null 2>&1; then
   echo "Please install Python 3 using your package manager (e.g. brew install python3, apt install python3)" >&2
   exit 1
 fi
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))'; then
+  echo "Error: Python 3.8 or newer is required." >&2
+  exit 1
+fi
 
 BIN_DIR="$HOME/.aravanta/bin"
 mkdir -p "$BIN_DIR"
@@ -183,14 +208,29 @@ for URL in "https://acos.yashbaviskar.me/aravanta.py" "https://raw.githubusercon
   fi
 done
 
+if [ "$DOWNLOADED" -eq 1 ] && ! python3 "$TARGET" --version >/dev/null 2>&1; then
+  DOWNLOADED=0
+fi
+
 if [ "$DOWNLOADED" -eq 0 ]; then
   echo "Extracting self-contained CLI payload..."
-  cat << 'EOF_B64' | base64 -d > "$TARGET"
+  decode_base64() {{
+    if base64 --decode </dev/null >/dev/null 2>&1; then
+      base64 --decode
+    else
+      base64 -D
+    fi
+  }}
+  cat << 'EOF_B64' | decode_base64 > "$TARGET"
 {cli_b64}
 EOF_B64
 fi
 
 chmod +x "$TARGET"
+if ! python3 "$TARGET" --version >/dev/null; then
+  echo "Error: the installed CLI could not be started." >&2
+  exit 1
+fi
 
 # Check if ~/.aravanta/bin is in PATH
 SHELL_PROFILE=""
@@ -248,7 +288,7 @@ targets = [
 
 for path, content in targets:
     path.write_text(content, encoding="utf-8")
-    print(f"Generated: {{path}} ({{len(content)}} bytes)")
+    print(f"Generated: {path} ({len(content)} bytes)")
 
 # Also ensure frontend/public/aravanta.py exists
 (REPO_ROOT / "frontend" / "public" / "aravanta.py").write_bytes(cli_bytes)

@@ -39,16 +39,10 @@ You can run `aravanta` anywhere (e.g. `C:\Users\Username`, `/home/user`, `/tmp`)
 
 ```bash
 aravanta --version
-# Output: aravanta-cli 1.0.0
+# Output: aravanta-cli 2.0.0
 
 aravanta status
-# Output:
-# +─────────────────────────────────────────────────────────────+
-# |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
-# +─────────────────────────────────────────────────────────────+
-#   Control Plane:   HEALTHY
-#   Active Backend:  https://acos-api.yashbaviskar.me
-#   Primary Region:  arv-us-east-1 (N. Virginia Edge)
+# Shows the status and fields returned by the API health endpoint.
 ```
 
 ---
@@ -59,8 +53,11 @@ aravanta status
 # Interactive login with email and password
 aravanta auth login --email admin@aravanta.com
 
-# Or quick token authentication from web console
-aravanta auth token <PASTE_JWT_TOKEN>
+# Or enter a token securely at the prompt
+aravanta auth token
+
+# Or read a token from standard input
+printf '%s' "$ARAVANTA_TOKEN" | aravanta auth token --stdin
 
 # Verify active session identity & tenant
 aravanta whoami
@@ -83,7 +80,7 @@ Configuration and credentials are automatically stored in standard user director
 aravanta compute list
 
 # Launch a new virtual machine instance
-aravanta compute create --name api-worker-01 --cpu 2 --ram 4096
+aravanta compute create --name api-worker-01 --instance-type arv.medium --disk-gb 50 --confirm
 
 # Stop an instance
 aravanta compute stop <instance-id>
@@ -93,6 +90,9 @@ aravanta compute start <instance-id>
 
 # Reboot an instance
 aravanta compute restart <instance-id>
+
+# All compute creates and lifecycle changes require --confirm.
+# The configured provider must be available; registry records alone are not proof of provisioning.
 ```
 
 ### Organizations & Projects
@@ -116,6 +116,8 @@ export ARAVANTA_API_URL="https://acos-api.yashbaviskar.me"
 aravanta compute list --output json
 aravanta project list --output json
 ```
+
+Use `--confirm` for commands that create, delete, pay, or otherwise change live resources. The CLI reports API errors directly and does not retry write requests.
 
 ---
 

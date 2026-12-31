@@ -169,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter(n => !n.read).length;
 
   const displayName = user?.full_name || user?.email?.split('@')[0] || 'Cloud Operator';
-  const displayRole = user?.role || user?.roles?.[0] || 'SuperAdmin';
+  const displayRole = user?.role || user?.roles?.[0] || 'Viewer';
   const userInitial = displayName.charAt(0).toUpperCase();
 
   // Extract clean breadcrumb title

@@ -22,6 +22,8 @@ LOGIN_URL = "/api/v1/auth/login"
 MFA_VERIFY_URL = "/api/v1/auth/mfa/verify"
 ROLE_UPDATE_URL = "/api/v1/auth/role/update"
 MEMBER_ROLE_URL_FMT = "/api/v1/auth/workspace/members/{member_id}/role"
+ROLE_REQUEST_URL = "/api/v1/auth/role-request"
+ROLE_REQUESTS_URL = "/api/v1/auth/role-requests"
 RESET_REQUEST_URL = "/api/v1/auth/password-reset/request"
 RESET_CONFIRM_URL = "/api/v1/auth/password-reset/confirm"
 ME_URL = "/api/v1/auth/me"
@@ -366,6 +368,67 @@ def test_p0_8_superadmin_demote_self_requires_second_superadmin():
         assert u.role == "SuperAdmin"
     finally:
         db.close()
+
+
+def test_role_request_requires_superadmin_approval_and_takes_effect_immediately():
+    requester_email, _ = _register_user()
+    superadmin_email, _ = _register_user()
+    _set_user_role_db(superadmin_email, "SuperAdmin")
+    requester_token, _ = _login(requester_email)
+    superadmin_token, _ = _login(superadmin_email)
+
+    requester_headers = {"Authorization": f"Bearer {requester_token}"}
+    superadmin_headers = {"Authorization": f"Bearer {superadmin_token}"}
+    submitted = client.post(
+        ROLE_REQUEST_URL,
+        headers=requester_headers,
+        json={"requested_role": "Admin", "reason": "Need to manage workspace access."},
+    )
+    assert submitted.status_code == 200
+    request_id = submitted.json()["request_id"]
+    assert submitted.json()["status"] == "PENDING"
+    duplicate = client.post(
+        ROLE_REQUEST_URL,
+        headers=requester_headers,
+        json={"requested_role": "Admin", "reason": "Another request before review."},
+    )
+    assert duplicate.status_code == 409
+
+    denied_list = client.get(ROLE_REQUESTS_URL, headers=requester_headers)
+    assert denied_list.status_code == 403
+    requests = client.get(ROLE_REQUESTS_URL, headers=superadmin_headers)
+    assert requests.status_code == 200
+    assert any(item["id"] == request_id for item in requests.json())
+
+    reviewed = client.post(
+        f"{ROLE_REQUESTS_URL}/{request_id}/review",
+        headers=superadmin_headers,
+        json={"decision": "APPROVED"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["role"] == "Admin"
+
+    identity = client.get(ME_URL, headers=requester_headers)
+    assert identity.status_code == 200
+    assert identity.json()["role"] == "Admin"
+
+    rejected_request = client.post(
+        ROLE_REQUEST_URL,
+        headers=requester_headers,
+        json={"requested_role": "Viewer", "reason": "Reduce my current access."},
+    )
+    assert rejected_request.status_code == 200
+    rejected = client.post(
+        f"{ROLE_REQUESTS_URL}/{rejected_request.json()['request_id']}/review",
+        headers=superadmin_headers,
+        json={"decision": "REJECTED", "reason": "Keep current workspace duties."},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["role"] == "Admin"
+
+    status_result = client.get("/api/v1/auth/role-request/status", headers=requester_headers)
+    assert status_result.status_code == 200
+    assert status_result.json()["has_pending_request"] is False
 
 
 # ============ Schema-level reject_client_role — ProfileUpdateRequest etc. ============

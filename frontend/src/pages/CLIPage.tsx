@@ -86,7 +86,7 @@ export const CLIPage: React.FC<CLIPageProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const username = user?.email ? user.email.split('@')[0] : 'cloud-operator';
-  const role = user?.role || user?.roles?.[0] || 'SuperAdmin';
+  const role = user?.role || user?.roles?.[0] || 'Viewer';
 
   useEffect(() => {
     if (activeView === 'terminal') {

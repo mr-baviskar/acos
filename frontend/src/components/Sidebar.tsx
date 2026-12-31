@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const displayName = user?.full_name || user?.email?.split('@')[0] || 'Cloud Operator';
-  const displayRole = user?.role || user?.roles?.[0] || 'SuperAdmin';
+  const displayRole = user?.role || user?.roles?.[0] || 'Viewer';
   const initial = displayName.charAt(0).toUpperCase();
 
   const handleTabClick = (id: string) => {

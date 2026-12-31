@@ -323,6 +323,33 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const refreshRole = async () => {
+      try {
+        const freshUser = await apiFetch<any>('/api/v1/auth/me', { token, silent401: true });
+        if (active && freshUser?.id) {
+          setUser((previous: any) => {
+            if (previous?.role === freshUser.role) return previous;
+            return {
+              ...previous,
+              ...freshUser,
+              is_mfa_enabled: Boolean(freshUser.is_mfa_enabled),
+            };
+          });
+        }
+      } catch {
+        // Keep the current session state when the API is temporarily unavailable.
+      }
+    };
+    const timer = window.setInterval(refreshRole, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [token]);
+
+  useEffect(() => {
     try {
       if (user) {
         localStorage.setItem('aravanta_user', JSON.stringify(user));
@@ -677,10 +704,10 @@ export default function App() {
         {/* Dynamic Route Pages with Error Boundary Protection */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 xs:p-4 sm:p-5 lg:p-6 space-y-4 sm:space-y-6 min-w-0 pb-safe bg-[#f4f6f8] dark:bg-[#090e17]">
           <ErrorBoundary onReset={() => setActiveTab('dashboard')}>
-            {!canAccessTab(activeTab, user?.role || user?.roles?.[0] || 'SuperAdmin') ? (
+            {!canAccessTab(activeTab, user?.role || user?.roles?.[0] || 'Viewer') ? (
               <AccessDenied
                 tabId={activeTab}
-                userRole={user?.role || user?.roles?.[0] || 'SuperAdmin'}
+                userRole={user?.role || user?.roles?.[0] || 'Viewer'}
                 onNavigate={(tab) => setActiveTab(tab)}
               />
             ) : (

@@ -10,8 +10,11 @@ import os
 import time
 import json
 import argparse
+import getpass
+import tempfile
 import urllib.request
 import urllib.error
+import urllib.parse
 import re
 from pathlib import Path
 from typing import Dict, Any, Optional, List
@@ -22,14 +25,20 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 
 DEFAULT_API_URL = "https://acos-api.yashbaviskar.me"
 
+class CLIError(Exception):
+    """A user-facing CLI error without a Python traceback."""
+
+
 # ─── Color & Formatting Helpers ──────────────────────────────────────────────
 
 def _supports_color():
-    if os.environ.get('NO_COLOR'): return False
-    if sys.platform == 'win32':
-        os.system('')  # Enable ANSI on Windows
-        return True
-    return hasattr(sys.stdout, 'isatty') and sys.stdout.isatty()
+    if "NO_COLOR" in os.environ or not sys.stdout.isatty():
+        return False
+    if os.environ.get("TERM", "").lower() == "dumb":
+        return False
+    if sys.platform == "win32":
+        os.system("")
+    return True
 
 _USE_COLOR = _supports_color()
 
@@ -60,7 +69,16 @@ def print_table(headers, rows):
     if not rows:
         print('No records found.')
         return
-    col_widths = [max(len(str(h)), max((len(strip_ansi(str(r[i]))) for r in rows), default=0)) for i, h in enumerate(headers)]
+    col_widths = [
+        max(
+            len(str(header)),
+            max(
+                (len(strip_ansi(str(row[i] if i < len(row) else ""))) for row in rows),
+                default=0,
+            ),
+        )
+        for i, header in enumerate(headers)
+    ]
     
     header_str = '  '.join(f'{str(h):<{col_widths[i]}}' for i, h in enumerate(headers))
     print(header_str)
@@ -78,7 +96,8 @@ def print_table(headers, rows):
 # ─── Config & API ────────────────────────────────────────────────────────────
 
 def load_config() -> Dict[str, Any]:
-    default_url = os.environ.get("ARAVANTA_API_URL", DEFAULT_API_URL)
+    env_api_url = os.environ.get("ARAVANTA_API_URL")
+    default_url = env_api_url or DEFAULT_API_URL
     cfg: Dict[str, Any] = {
         "api_url": default_url,
         "token": None,
@@ -90,14 +109,15 @@ def load_config() -> Dict[str, Any]:
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                 saved = json.load(f)
-                if isinstance(saved, dict):
-                    cfg.update(saved)
-                if not cfg.get("api_url") or "localhost" in cfg.get("api_url", ""):
-                    cfg["api_url"] = default_url
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError) as exc:
+            raise CLIError(f"Could not read CLI configuration at {CONFIG_FILE}: {exc}") from exc
+        if not isinstance(saved, dict):
+            raise CLIError(f"CLI configuration at {CONFIG_FILE} must contain a JSON object.")
+        cfg.update(saved)
 
     # Environment variables take precedence over config file
+    if env_api_url:
+        cfg["api_url"] = env_api_url
     if os.environ.get("ARAVANTA_TOKEN"):
         cfg["token"] = os.environ["ARAVANTA_TOKEN"]
     if os.environ.get("ARAVANTA_ORG_ID"):
@@ -108,23 +128,42 @@ def load_config() -> Dict[str, Any]:
 
 
 def save_config(cfg: Dict[str, Any]) -> None:
+    temp_path = None
     try:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name != "nt":
+            CONFIG_DIR.chmod(0o700)
+        fd, temp_name = tempfile.mkstemp(prefix="config-", suffix=".tmp", dir=str(CONFIG_DIR))
+        temp_path = Path(temp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
-    except Exception as e:
-        print(red(f"Warning: Could not persist config to {CONFIG_FILE}: {e}"), file=sys.stderr)
+        if os.name != "nt":
+            temp_path.chmod(0o600)
+        os.replace(temp_path, CONFIG_FILE)
+    except OSError as exc:
+        raise CLIError(f"Could not save CLI configuration to {CONFIG_FILE}: {exc}") from exc
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink()
 
 
 def api_request(
     method: str,
     path: str,
-    body: Optional[Dict[str, Any]] = None,
+    body: Optional[Any] = None,
     api_url: Optional[str] = None,
     token: Optional[str] = None
 ) -> Any:
     cfg = load_config()
     base_url = (api_url or cfg.get("api_url") or DEFAULT_API_URL).rstrip("/")
+    try:
+        parsed_url = urllib.parse.urlsplit(base_url)
+        hostname = parsed_url.hostname
+        parsed_url.port
+    except ValueError as exc:
+        raise CLIError(f"Invalid API URL: {base_url!r}. Use an http:// or https:// URL.") from exc
+    if parsed_url.scheme not in ("http", "https") or not hostname or parsed_url.username or parsed_url.password:
+        raise CLIError(f"Invalid API URL: {base_url!r}. Use an http:// or https:// URL without credentials.")
     auth_token = token or cfg.get("token")
 
     url = f"{base_url}{path}"
@@ -146,41 +185,48 @@ def api_request(
 
     req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
 
-    max_attempts = 3
+    retryable_method = method.upper() in ("GET", "HEAD", "OPTIONS")
+    max_attempts = 3 if retryable_method else 1
     for attempt in range(max_attempts):
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 content = resp.read().decode("utf-8")
                 if not content:
-                    return {}
-                return json.loads(content)
+                    return None
+                try:
+                    return json.loads(content)
+                except json.JSONDecodeError:
+                    return content
         except urllib.error.HTTPError as err:
-            err_body = err.read().decode("utf-8")
+            err_body = err.read().decode("utf-8", errors="replace")
             try:
                 parsed = json.loads(err_body)
-                detail = parsed.get("detail") or parsed.get("message") or err_body
-            except Exception:
-                detail = err_body
-            print(red(f"Error ({err.code}): {detail}"), file=sys.stderr)
+            except json.JSONDecodeError:
+                parsed = None
+
+            if err.code >= 500:
+                detail = f"Server returned HTTP {err.code} {err.reason or 'error'}."
+            elif isinstance(parsed, dict):
+                detail = parsed.get("detail") or parsed.get("message") or f"HTTP {err.code}"
+                if isinstance(detail, list):
+                    detail = "; ".join(
+                        str(item.get("msg", item)) if isinstance(item, dict) else str(item)
+                        for item in detail
+                    )
+            else:
+                detail = err_body.strip() or f"HTTP {err.code} {err.reason or 'error'}"
+            message = f"API request failed: {detail}"
             if err.code == 401:
-                print(yellow("Tip: Run 'aravanta auth login' or 'aravanta auth token <jwt>' to authenticate."), file=sys.stderr)
-            sys.exit(1)
+                message += " Run 'aravanta auth login' to authenticate."
+            raise CLIError(message) from err
         except urllib.error.URLError as err:
             if attempt < max_attempts - 1:
-                time.sleep(1.0)
+                time.sleep(0.5 * (2 ** attempt))
                 continue
-            print(red(f"Connection Error: Unable to reach Aravanta API at {base_url}."), file=sys.stderr)
-            print(f"Details: {err.reason}", file=sys.stderr)
-            print("\nTroubleshooting Tips:", file=sys.stderr)
-            print("  1. Verify your internet connection and DNS settings.", file=sys.stderr)
-            print("  2. If behind a proxy, configure HTTP_PROXY or HTTPS_PROXY.", file=sys.stderr)
-            sys.exit(1)
-        except Exception as ex:
-            if attempt < max_attempts - 1:
-                time.sleep(1.0)
-                continue
-            print(red(f"Unexpected Request Error: {ex}"), file=sys.stderr)
-            sys.exit(1)
+            raise CLIError(
+                f"Could not reach Aravanta API at {base_url}: {err.reason}"
+            ) from err
+    raise CLIError("API request failed after retrying.")
 
 
 def format_output(data: Any, format_type: str = "table") -> None:
@@ -189,24 +235,42 @@ def format_output(data: Any, format_type: str = "table") -> None:
         return
 
     if format_type == "yaml":
+        def _yaml_scalar(value):
+            if value is None:
+                return "null"
+            if isinstance(value, bool):
+                return "true" if value else "false"
+            if isinstance(value, (int, float)):
+                return json.dumps(value)
+            if isinstance(value, (dict, list)):
+                return json.dumps(value, ensure_ascii=False)
+            return json.dumps(str(value), ensure_ascii=False)
+
         def _to_yaml(obj, indent=0):
             prefix = "  " * indent
             if isinstance(obj, dict):
+                if not obj:
+                    print(f"{prefix}{{}}")
+                    return
                 for k, v in obj.items():
-                    if isinstance(v, (dict, list)):
-                        print(f"{prefix}{k}:")
+                    key = json.dumps(str(k), ensure_ascii=False)
+                    if isinstance(v, (dict, list)) and v:
+                        print(f"{prefix}{key}:")
                         _to_yaml(v, indent + 1)
                     else:
-                        print(f"{prefix}{k}: {v}")
+                        print(f"{prefix}{key}: {_yaml_scalar(v)}")
             elif isinstance(obj, list):
+                if not obj:
+                    print(f"{prefix}[]")
+                    return
                 for item in obj:
-                    if isinstance(item, (dict, list)):
+                    if isinstance(item, (dict, list)) and item:
                         print(f"{prefix}-")
                         _to_yaml(item, indent + 1)
                     else:
-                        print(f"{prefix}- {item}")
+                        print(f"{prefix}- {_yaml_scalar(item)}")
             else:
-                print(f"{prefix}{obj}")
+                print(f"{prefix}{_yaml_scalar(obj)}")
         _to_yaml(data)
         return
 
@@ -243,6 +307,9 @@ def format_output(data: Any, format_type: str = "table") -> None:
             for item in data:
                 print(f"- {item}")
     elif isinstance(data, dict):
+        if not data:
+            print("No data returned.")
+            return
         for k, v in data.items():
             if isinstance(v, (dict, list)):
                 print(f"{bold(k)}: {json.dumps(v)}")
@@ -263,7 +330,7 @@ def cmd_init(args, cfg):
     cfg["api_url"] = url if url else DEFAULT_API_URL
         
     print("\n" + bold("Authentication"))
-    token = input("Paste your Aravanta JWT token (leave empty to login via email/password): ").strip()
+    token = getpass.getpass("Paste your Aravanta JWT token (leave empty to login via email/password): ").strip()
     if token:
         args.auth_action = "token"
         args.token = token
@@ -271,143 +338,156 @@ def cmd_init(args, cfg):
     else:
         args.auth_action = "login"
         args.email = None
-        args.password = None
         cmd_auth(args, cfg)
         
-    print(green("\nInitialization complete! Run 'aravanta help' to see available commands."))
+    print(green("\nInitialization complete! Run 'aravanta --help' to see available commands."))
 
 
 def cmd_doctor(args, cfg):
     print(bold("Aravanta Cloud OS Diagnostics\n"))
     checks = []
-    
-    checks.append(("Configuration File", "OK" if CONFIG_FILE.exists() else "MISSING"))
-    
-    import urllib.parse
+
+    checks.append(("Configuration File", "OK" if CONFIG_FILE.exists() else "USING DEFAULTS"))
     import socket
     url = cfg.get("api_url", DEFAULT_API_URL)
     parsed = urllib.parse.urlparse(url)
     try:
-        host = parsed.hostname or url
-        port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+        if not parsed.hostname or parsed.scheme not in ("http", "https"):
+            raise CLIError(f"Invalid API URL: {url}")
+        host = parsed.hostname
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
         t0 = time.time()
         socket.create_connection((host, port), timeout=5)
         lat = int((time.time() - t0) * 1000)
         checks.append(("DNS & Connectivity", f"OK ({lat}ms)"))
-    except Exception as e:
+    except (OSError, ValueError, CLIError) as e:
         checks.append(("DNS & Connectivity", f"FAILED ({e})"))
+
+    try:
+        health = api_request("GET", "/health", api_url=url)
+        service_status = health.get("status", "UNKNOWN") if isinstance(health, dict) else "UNKNOWN"
+        checks.append(("API Health", str(service_status)))
+    except CLIError as exc:
+        checks.append(("API Health", f"FAILED ({exc})"))
 
     if cfg.get("token"):
         try:
             api_request("GET", "/api/v1/auth/me", api_url=url, token=cfg["token"])
             checks.append(("Authentication", "OK (Token Valid)"))
-        except Exception:
-            checks.append(("Authentication", "FAILED (Invalid Token)"))
+        except CLIError as exc:
+            checks.append(("Authentication", f"FAILED ({exc})"))
     else:
-        checks.append(("Authentication", "FAILED (No Token)"))
+        checks.append(("Authentication", "NOT CONFIGURED"))
         
     for name, status in checks:
-        if "FAILED" in status or "MISSING" in status:
+        if "FAILED" in status or status.upper() in ("DEGRADED", "ERROR", "UNKNOWN"):
             print(f"{name:<25}: {red(status)}")
+        elif status in ("NOT CONFIGURED", "USING DEFAULTS"):
+            print(f"{name:<25}: {yellow(status)}")
         else:
             print(f"{name:<25}: {green(status)}")
 
 
 def cmd_logs(args, cfg):
-    query = f"resource_id={args.resource_id}"
+    params = {"limit": args.lines}
+    if args.service:
+        params["service"] = args.service
     if args.level:
-        query += f"&level={args.level}"
-    if args.lines:
-        query += f"&lines={args.lines}"
+        params["level"] = args.level
+    if args.query:
+        params["query"] = args.query
+    query = urllib.parse.urlencode(params)
     res = api_request("GET", f"/api/v1/operations/logs?{query}", api_url=args.api_url)
-    if args.output == "json":
-        print(json.dumps(res, indent=2))
-    else:
-        logs = res.get("logs", []) if isinstance(res, dict) else res
-        if not logs:
-            print("No logs found.")
-            return
-        for log in logs:
-            ts = log.get("timestamp", "")
-            lvl = log.get("level", "INFO")
-            msg = log.get("message", "")
-            color_lvl = red(lvl) if lvl == "ERROR" else yellow(lvl) if lvl == "WARN" else cyan(lvl)
-            print(f"[{dim(ts)}] {color_lvl}: {msg}")
+    if args.output != "table":
+        format_output(res, args.output)
+        return
+    logs = res.get("logs", []) if isinstance(res, dict) else res
+    if not logs:
+        print("No logs found.")
+        return
+    for log in logs:
+        ts = log.get("timestamp", "")
+        lvl = log.get("level", "INFO")
+        msg = log.get("message", "")
+        color_lvl = red(lvl) if lvl == "ERROR" else yellow(lvl) if lvl == "WARN" else cyan(lvl)
+        print(f"[{dim(ts)}] {color_lvl}: {msg}")
 
 
 def cmd_completion(args, cfg):
-    shell = args.shell
-    if shell == "bash":
-        print("# Bash completion script for aravanta")
-        print("complete -C 'aravanta completion-helper' aravanta")
-    elif shell == "zsh":
-        print("# Zsh completion script for aravanta")
-        print("compdef _aravanta aravanta")
-    elif shell == "powershell":
-        print("# PowerShell completion script for aravanta")
-        print("Register-ArgumentCompleter -Native -CommandName aravanta -ScriptBlock { ... }")
+    commands = "init doctor completion logs auth whoami status org project resource compute functions vault events dns lb workflows billing"
+    if args.shell == "bash":
+        print(f"""_aravanta_complete() {{
+  local current="${{COMP_WORDS[COMP_CWORD]}}"
+  COMPREPLY=( $(compgen -W "{commands}" -- "$current") )
+}}
+complete -F _aravanta_complete aravanta""")
+    elif args.shell == "zsh":
+        print(f"""#compdef aravanta
+_aravanta() {{
+  local -a commands
+  commands=({commands})
+  _describe 'command' commands
+}}
+compdef _aravanta aravanta""")
     else:
-        print(f"Shell {shell} not fully supported yet.")
+        print(f"""$aravantaCommands = @('{commands.replace(" ", "','")}')
+Register-ArgumentCompleter -Native -CommandName aravanta -ScriptBlock {{
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $aravantaCommands |
+        Where-Object {{ $_ -like "$wordToComplete*" }} |
+        ForEach-Object {{ [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }}
+}}""")
 
 
 def cmd_auth(args, cfg):
     action = getattr(args, "auth_action", None)
     if action == "login":
         email = args.email or input("Email: ")
-        import getpass
-        password = args.password or getpass.getpass("Password: ")
+        password = getpass.getpass("Password: ")
         resp = api_request("POST", "/api/v1/auth/login", {"email": email, "password": password}, api_url=args.api_url)
+        if not isinstance(resp, dict):
+            raise CLIError("Login response was not a JSON object.")
+        if resp.get("is_mfa_required"):
+            raise CLIError("MFA is required. Complete MFA sign-in in the web console, then authenticate with a token.")
         token = resp.get("access_token")
+        if not token:
+            raise CLIError("Login response did not contain an access token.")
         cfg["token"] = token
-        cfg["user_email"] = email
-
-        try:
-            orgs = api_request("GET", "/api/v1/organizations", token=token, api_url=args.api_url)
-            if orgs:
-                cfg["active_org_id"] = orgs[0]["id"]
-                prjs = api_request("GET", f"/api/v1/projects?organization_id={orgs[0]['id']}", token=token, api_url=args.api_url)
-                if prjs:
-                    cfg["active_project_id"] = prjs[0]["id"]
-        except Exception:
-            pass
-
+        cfg["user_email"] = resp.get("email") or email
         save_config(cfg)
-        print(green(f"[SUCCESS] Authenticated as {email}"))
-        if cfg.get("active_org_id"):
-            print(f"Active Org: {cfg['active_org_id']}, Project: {cfg.get('active_project_id')}")
+        print(green(f"[SUCCESS] Authenticated as {cfg['user_email']}"))
 
     elif action == "token":
-        token = getattr(args, "token", None) or input("Paste Aravanta JWT Token: ").strip()
+        token = getattr(args, "token", None)
         if not token:
-            print(red("Token cannot be empty."), file=sys.stderr)
-            sys.exit(1)
-        cfg["token"] = token
+            token = sys.stdin.readline().strip() if getattr(args, "stdin", False) else getpass.getpass("Paste Aravanta JWT token: ").strip()
+        if not token:
+            raise CLIError("Token cannot be empty.")
         resp = api_request("GET", "/api/v1/auth/me", token=token, api_url=args.api_url)
+        if not isinstance(resp, dict):
+            raise CLIError("Identity response was not a JSON object.")
+        cfg["token"] = token
         cfg["user_email"] = resp.get("email")
-        try:
-            orgs = api_request("GET", "/api/v1/organizations", token=token, api_url=args.api_url)
-            if orgs:
-                cfg["active_org_id"] = orgs[0]["id"]
-                prjs = api_request("GET", f"/api/v1/projects?organization_id={orgs[0]['id']}", token=token, api_url=args.api_url)
-                if prjs:
-                    cfg["active_project_id"] = prjs[0]["id"]
-        except Exception:
-            pass
         save_config(cfg)
         print(green(f"[SUCCESS] Token validated. Authenticated as {resp.get('email')} ({resp.get('role')})"))
 
     elif action == "logout":
         cfg["token"] = None
         cfg["user_email"] = None
+        cfg["active_org_id"] = None
+        cfg["active_project_id"] = None
         save_config(cfg)
         print(green("Logged out successfully."))
+    elif action == "whoami":
+        cmd_whoami(args, cfg)
 
 
 def cmd_whoami(args, cfg):
     if not cfg.get("token"):
-        print(red("Not logged in. Run 'aravanta auth login' or 'aravanta auth token <jwt>'."), file=sys.stderr)
-        sys.exit(1)
+        raise CLIError("Not logged in. Run 'aravanta auth login' or 'aravanta auth token'.")
     resp = api_request("GET", "/api/v1/auth/me", api_url=getattr(args, "api_url", None))
+    if not isinstance(resp, dict):
+        raise CLIError("Identity response was not a JSON object.")
     resp["active_org_id"] = cfg.get("active_org_id")
     resp["active_project_id"] = cfg.get("active_project_id")
     format_output(resp, getattr(args, "output", "table"))
@@ -416,23 +496,34 @@ def cmd_whoami(args, cfg):
 def cmd_status(args, cfg):
     base_url = (getattr(args, "api_url", None) or cfg.get("api_url") or DEFAULT_API_URL).rstrip("/")
     t0 = time.time()
+    health = api_request("GET", "/health", api_url=base_url)
+    if not isinstance(health, dict) or not health.get("status"):
+        raise CLIError("Health endpoint returned no status.")
+    lat = int((time.time() - t0) * 1000)
+    status_info = {
+        "platform": "Aravanta Cloud OS",
+        "backend_url": base_url,
+        "status": health["status"],
+        "database": health.get("database", "not reported"),
+        "latency_ms": lat,
+        "authenticated": bool(cfg.get("token")),
+        "active_user": cfg.get("user_email") or "None",
+        "active_org": cfg.get("active_org_id") or "None",
+        "active_project": cfg.get("active_project_id") or "None",
+    }
+    format_output(status_info, getattr(args, "output", "table"))
+
+
+def _require_confirmation(args, operation):
+    if not getattr(args, "confirm", False):
+        raise CLIError(f"{operation} can affect live resources. Re-run with --confirm.")
+
+
+def _parse_json_argument(value, label):
     try:
-        health = api_request("GET", "/health", api_url=base_url)
-        lat = int((time.time() - t0) * 1000)
-        status_info = {
-            "platform": "Aravanta Cloud OS",
-            "backend_url": base_url,
-            "status": health.get("status", "HEALTHY"),
-            "latency_ms": lat,
-            "authenticated": bool(cfg.get("token")),
-            "active_user": cfg.get("user_email") or "None",
-            "active_org": cfg.get("active_org_id") or "None",
-            "active_project": cfg.get("active_project_id") or "None",
-        }
-        format_output(status_info, getattr(args, "output", "table"))
-    except Exception as e:
-        print(red(f"Status check failed: {e}"), file=sys.stderr)
-        sys.exit(1)
+        return json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise CLIError(f"{label} must be valid JSON: {exc.msg} at column {exc.colno}.") from exc
 
 
 def cmd_org(args, cfg):
@@ -459,7 +550,8 @@ def cmd_project(args, cfg):
     action = args.project_action
     if action in ("list", "ls"):
         org_id = args.org_id or cfg.get("active_org_id")
-        path = f"/api/v1/projects?organization_id={org_id}" if org_id else "/api/v1/projects"
+        query = urllib.parse.urlencode({"organization_id": org_id}) if org_id else ""
+        path = f"/api/v1/projects?{query}" if query else "/api/v1/projects"
         prjs = api_request("GET", path, api_url=args.api_url)
         for p in prjs:
             if p.get("id") == cfg.get("active_project_id"):
@@ -468,8 +560,7 @@ def cmd_project(args, cfg):
     elif action == "create":
         org_id = args.org_id or cfg.get("active_org_id")
         if not org_id:
-            print(red("Error: Missing --org-id and no active organization set."), file=sys.stderr)
-            sys.exit(1)
+            raise CLIError("Missing --org-id and no active organization is set.")
         prj = api_request(
             "POST",
             "/api/v1/projects",
@@ -493,84 +584,64 @@ def cmd_project(args, cfg):
 def cmd_resource(args, cfg):
     action = args.res_action
     if action in ("list", "ls"):
-        query = []
+        params = {}
         prj_id = args.project or cfg.get("active_project_id")
         if prj_id:
-            query.append(f"project_id={prj_id}")
+            params["project_id"] = prj_id
         if args.type:
-            query.append(f"type={args.type}")
+            params["type"] = args.type
         if args.status:
-            query.append(f"status={args.status}")
-        path = f"/api/v1/resources?{'&'.join(query)}" if query else "/api/v1/resources"
+            params["status"] = args.status
+        query = urllib.parse.urlencode(params)
+        path = f"/api/v1/resources?{query}" if query else "/api/v1/resources"
         res = api_request("GET", path, api_url=args.api_url)
         format_output(res, args.output)
     elif action == "get":
-        res = api_request("GET", f"/api/v1/resources/{args.resource_id}", api_url=args.api_url)
+        resource_id = urllib.parse.quote(args.resource_id, safe="")
+        res = api_request("GET", f"/api/v1/resources/{resource_id}", api_url=args.api_url)
         format_output(res, args.output)
-    elif action == "create":
-        prj_id = args.project or cfg.get("active_project_id")
-        if not prj_id:
-            print(red("Error: Specify --project or switch to an active project first."), file=sys.stderr)
-            sys.exit(1)
-        spec = json.loads(args.spec) if args.spec else {}
-        body = {
-            "project_id": prj_id,
-            "name": args.name,
-            "type": args.type,
-            "region": args.region or "arv-us-east-1",
-            "spec": spec
-        }
-        res = api_request("POST", "/api/v1/resources", body, api_url=args.api_url)
-        print(green(f"Created resource {res['name']} ({res['id']}) — Status: {res['status']}"))
-    elif action == "action":
-        res = api_request("POST", f"/api/v1/resources/{args.resource_id}/actions", {"action": args.action_name}, api_url=args.api_url)
-        print(green(f"Action '{args.action_name}' submitted for {args.resource_id}. Job ID: {res.get('job_id')}"))
-    elif action == "delete":
-        api_request("DELETE", f"/api/v1/resources/{args.resource_id}", api_url=args.api_url)
-        print(green(f"Deleted resource {args.resource_id}"))
 
 
 def cmd_compute(args, cfg):
     action = args.compute_action
     if action in ("list", "ls"):
-        args.type = "compute"
-        args.status = None
-        args.res_action = "list"
-        cmd_resource(args, cfg)
+        params = {}
+        if args.region:
+            params["region"] = args.region
+        if args.status:
+            params["status"] = args.status
+        query = urllib.parse.urlencode(params)
+        path = "/api/v1/compute/instances" + (f"?{query}" if query else "")
+        format_output(api_request("GET", path, api_url=args.api_url), args.output)
     elif action == "get":
-        args.res_action = "get"
-        cmd_resource(args, cfg)
+        resource_id = urllib.parse.quote(args.resource_id, safe="")
+        res = api_request("GET", f"/api/v1/compute/instances/{resource_id}", api_url=args.api_url)
+        format_output(res, args.output)
     elif action == "create":
-        prj_id = args.project or cfg.get("active_project_id")
-        if not prj_id:
-            try:
-                prjs = api_request("GET", "/api/v1/projects", api_url=args.api_url)
-                if prjs:
-                    prj_id = prjs[0]["id"]
-            except Exception:
-                prj_id = "default"
+        if not args.confirm:
+            raise CLIError("Compute creation may provision billable infrastructure. Re-run with --confirm.")
         body = {
-            "project_id": prj_id,
             "name": args.name,
-            "type": "compute",
+            "instance_type": args.instance_type,
+            "os_image": args.image,
             "region": args.region or "arv-us-east-1",
-            "spec": {
-                "cpu": args.cpu,
-                "ram_mb": args.ram,
-                "os_image": args.image
-            }
+            "disk_gb": args.disk_gb,
+            "provider": args.provider,
         }
-        res = api_request("POST", "/api/v1/resources", body, api_url=args.api_url)
-        print(green(f"Provisioned compute instance {res['name']} ({res['id']})"))
-        print(f"Status: {colorize_status(res['status'])}, Spec: {args.cpu} vCPU / {args.ram} MB RAM / {args.image}")
+        res = api_request("POST", "/api/v1/compute/instances", body, api_url=args.api_url)
+        format_output(res, args.output)
     elif action in ("start", "stop", "restart", "delete"):
-        if action == "delete":
-            args.res_action = "delete"
-            cmd_resource(args, cfg)
-        else:
-            args.res_action = "action"
-            args.action_name = action
-            cmd_resource(args, cfg)
+        if not args.confirm:
+            raise CLIError(f"Compute {action} may affect live infrastructure. Re-run with --confirm.")
+        instance_action = "terminate" if action == "delete" else "reboot" if action == "restart" else action
+        resource_id = urllib.parse.quote(args.resource_id, safe="")
+        res = api_request(
+            "POST",
+            f"/api/v1/compute/instances/{resource_id}/action",
+            {"action": instance_action},
+            api_url=args.api_url,
+        )
+        format_output(res, args.output)
 
 
 def cmd_functions(args, cfg):
@@ -579,27 +650,35 @@ def cmd_functions(args, cfg):
         res = api_request("GET", "/api/v1/functions", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "create":
+        _require_confirmation(args, "Creating a function")
         body = {
             "name": args.name, "runtime": args.runtime, "handler": args.handler,
-            "memory": args.memory, "timeout": args.timeout
+            "memory_mb": args.memory, "timeout_seconds": args.timeout
         }
         res = api_request("POST", "/api/v1/functions", body, api_url=args.api_url)
         print(green(f"Created function {res.get('name')} ({res.get('id')})"))
     elif action == "get":
-        res = api_request("GET", f"/api/v1/functions/{args.function_id}", api_url=args.api_url)
+        function_id = urllib.parse.quote(args.function_id, safe="")
+        res = api_request("GET", f"/api/v1/functions/{function_id}", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "invoke":
-        body = json.loads(args.payload) if getattr(args, "payload", None) else {}
-        res = api_request("POST", f"/api/v1/functions/{args.function_id}/invoke", body, api_url=args.api_url)
+        _require_confirmation(args, "Invoking a function")
+        body = _parse_json_argument(args.payload, "Payload") if args.payload else {}
+        function_id = urllib.parse.quote(args.function_id, safe="")
+        res = api_request("POST", f"/api/v1/functions/{function_id}/invoke", body, api_url=args.api_url)
         format_output(res, args.output)
     elif action == "delete":
-        api_request("DELETE", f"/api/v1/functions/{args.function_id}", api_url=args.api_url)
+        _require_confirmation(args, "Deleting a function")
+        function_id = urllib.parse.quote(args.function_id, safe="")
+        api_request("DELETE", f"/api/v1/functions/{function_id}", api_url=args.api_url)
         print(green(f"Deleted function {args.function_id}"))
     elif action == "logs":
-        res = api_request("GET", f"/api/v1/functions/{args.function_id}/invocations", api_url=args.api_url)
+        function_id = urllib.parse.quote(args.function_id, safe="")
+        res = api_request("GET", f"/api/v1/functions/{function_id}/invocations", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "metrics":
-        res = api_request("GET", f"/api/v1/functions/{args.function_id}/metrics", api_url=args.api_url)
+        function_id = urllib.parse.quote(args.function_id, safe="")
+        res = api_request("GET", f"/api/v1/functions/{function_id}/metrics", api_url=args.api_url)
         format_output(res, args.output)
 
 
@@ -609,32 +688,47 @@ def cmd_vault(args, cfg):
         res = api_request("GET", "/api/v1/vault/secrets", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "secrets create":
-        body = {"name": args.name, "value": args.value}
+        _require_confirmation(args, "Creating a secret")
+        value = getpass.getpass("Secret value: ")
+        if not value:
+            raise CLIError("Secret value cannot be empty.")
+        body = {"name": args.name, "value": value}
         res = api_request("POST", "/api/v1/vault/secrets", body, api_url=args.api_url)
         print(green(f"Created secret {res.get('name')} ({res.get('id')})"))
     elif action == "secrets get":
-        res = api_request("POST", f"/api/v1/vault/secrets/{args.secret_id}/access", api_url=args.api_url)
+        secret_id = urllib.parse.quote(args.secret_id, safe="")
+        res = api_request("GET", f"/api/v1/vault/secrets/{secret_id}", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "secrets rotate":
-        res = api_request("POST", f"/api/v1/vault/secrets/{args.secret_id}/rotate", api_url=args.api_url)
+        _require_confirmation(args, "Rotating a secret")
+        value = getpass.getpass("New secret value: ")
+        if not value:
+            raise CLIError("Secret value cannot be empty.")
+        secret_id = urllib.parse.quote(args.secret_id, safe="")
+        res = api_request("POST", f"/api/v1/vault/secrets/{secret_id}/rotate", {"value": value}, api_url=args.api_url)
         print(green(f"Rotated secret {args.secret_id}"))
     elif action == "secrets delete":
-        api_request("DELETE", f"/api/v1/vault/secrets/{args.secret_id}", api_url=args.api_url)
+        _require_confirmation(args, "Deleting a secret")
+        secret_id = urllib.parse.quote(args.secret_id, safe="")
+        api_request("DELETE", f"/api/v1/vault/secrets/{secret_id}", api_url=args.api_url)
         print(green(f"Deleted secret {args.secret_id}"))
     elif action == "keys list":
         res = api_request("GET", "/api/v1/vault/keys", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "keys create":
+        _require_confirmation(args, "Creating an encryption key")
         body = {"name": args.name, "algorithm": args.algorithm}
         res = api_request("POST", "/api/v1/vault/keys", body, api_url=args.api_url)
         print(green(f"Created key {res.get('name')} ({res.get('id')})"))
     elif action == "keys encrypt":
-        body = {"plaintext": args.plaintext}
-        res = api_request("POST", f"/api/v1/vault/keys/{args.key_id}/encrypt", body, api_url=args.api_url)
+        body = {"data": args.plaintext}
+        key_id = urllib.parse.quote(args.key_id, safe="")
+        res = api_request("POST", f"/api/v1/vault/keys/{key_id}/encrypt", body, api_url=args.api_url)
         format_output(res, args.output)
     elif action == "keys decrypt":
-        body = {"ciphertext": args.ciphertext}
-        res = api_request("POST", f"/api/v1/vault/keys/{args.key_id}/decrypt", body, api_url=args.api_url)
+        body = {"data": args.ciphertext}
+        key_id = urllib.parse.quote(args.key_id, safe="")
+        res = api_request("POST", f"/api/v1/vault/keys/{key_id}/decrypt", body, api_url=args.api_url)
         format_output(res, args.output)
     elif action == "audit-log":
         res = api_request("GET", "/api/v1/vault/audit-log", api_url=args.api_url)
@@ -647,32 +741,41 @@ def cmd_events(args, cfg):
         res = api_request("GET", "/api/v1/events/queues", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "queues create":
-        body = {"name": args.name, "type": getattr(args, "type", "STANDARD")}
+        _require_confirmation(args, "Creating a queue")
+        body = {"name": args.name, "queue_type": args.type}
         res = api_request("POST", "/api/v1/events/queues", body, api_url=args.api_url)
         print(green(f"Created queue {res.get('name')} ({res.get('id')})"))
     elif action == "queues send":
-        body = json.loads(args.body)
-        res = api_request("POST", f"/api/v1/events/queues/{args.queue_id}/messages", body, api_url=args.api_url)
-        print(green(f"Message sent. ID: {res.get('message_id')}"))
+        body = {"body": json.dumps(_parse_json_argument(args.body, "Message body"))}
+        queue_id = urllib.parse.quote(args.queue_id, safe="")
+        res = api_request("POST", f"/api/v1/events/queues/{queue_id}/messages", body, api_url=args.api_url)
+        format_output(res, args.output)
     elif action == "queues receive":
-        res = api_request("GET", f"/api/v1/events/queues/{args.queue_id}/messages", api_url=args.api_url)
+        queue_id = urllib.parse.quote(args.queue_id, safe="")
+        res = api_request("GET", f"/api/v1/events/queues/{queue_id}/messages", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "queues purge":
-        api_request("POST", f"/api/v1/events/queues/{args.queue_id}/purge", api_url=args.api_url)
+        _require_confirmation(args, "Purging a queue")
+        queue_id = urllib.parse.quote(args.queue_id, safe="")
+        api_request("POST", f"/api/v1/events/queues/{queue_id}/purge", api_url=args.api_url)
         print(green(f"Purged queue {args.queue_id}"))
     elif action == "queues delete":
-        api_request("DELETE", f"/api/v1/events/queues/{args.queue_id}", api_url=args.api_url)
+        _require_confirmation(args, "Deleting a queue")
+        queue_id = urllib.parse.quote(args.queue_id, safe="")
+        api_request("DELETE", f"/api/v1/events/queues/{queue_id}", api_url=args.api_url)
         print(green(f"Deleted queue {args.queue_id}"))
     elif action == "topics list":
         res = api_request("GET", "/api/v1/events/topics", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "topics create":
+        _require_confirmation(args, "Creating a topic")
         res = api_request("POST", "/api/v1/events/topics", {"name": args.name}, api_url=args.api_url)
         print(green(f"Created topic {res.get('name')} ({res.get('id')})"))
     elif action == "topics publish":
-        body = json.loads(args.message)
-        res = api_request("POST", f"/api/v1/events/topics/{args.topic_id}/publish", body, api_url=args.api_url)
-        print(green(f"Published to topic. ID: {res.get('message_id')}"))
+        body = {"message": json.dumps(_parse_json_argument(args.message, "Topic message"))}
+        topic_id = urllib.parse.quote(args.topic_id, safe="")
+        res = api_request("POST", f"/api/v1/events/topics/{topic_id}/publish", body, api_url=args.api_url)
+        format_output(res, args.output)
 
 
 def cmd_dns(args, cfg):
@@ -681,182 +784,103 @@ def cmd_dns(args, cfg):
         res = api_request("GET", "/api/v1/dns/zones", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "zones create":
-        res = api_request("POST", "/api/v1/dns/zones", {"domain": args.domain}, api_url=args.api_url)
-        print(green(f"Created zone {res.get('domain')} ({res.get('id')})"))
+        _require_confirmation(args, "Creating a DNS zone")
+        res = api_request("POST", "/api/v1/dns/zones", {"domain_name": args.domain}, api_url=args.api_url)
+        format_output(res, args.output)
     elif action == "records list":
-        res = api_request("GET", f"/api/v1/dns/zones/{args.zone_id}/records", api_url=args.api_url)
+        zone_id = urllib.parse.quote(args.zone_id, safe="")
+        res = api_request("GET", f"/api/v1/dns/zones/{zone_id}/records", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "records create":
-        body = {"type": args.type, "name": args.name, "value": args.value, "ttl": getattr(args, "ttl", 300)}
-        res = api_request("POST", f"/api/v1/dns/zones/{args.zone_id}/records", body, api_url=args.api_url)
-        print(green(f"Created record {res.get('name')} ({res.get('id')})"))
+        _require_confirmation(args, "Creating a DNS record")
+        body = {
+            "record_type": args.type,
+            "record_name": args.name,
+            "record_value": args.value,
+            "ttl": args.ttl,
+        }
+        zone_id = urllib.parse.quote(args.zone_id, safe="")
+        res = api_request("POST", f"/api/v1/dns/zones/{zone_id}/records", body, api_url=args.api_url)
+        format_output(res, args.output)
     elif action == "records delete":
-        api_request("DELETE", f"/api/v1/dns/zones/{args.zone_id}/records/{args.record_id}", api_url=args.api_url)
+        _require_confirmation(args, "Deleting a DNS record")
+        record_id = urllib.parse.quote(args.record_id, safe="")
+        api_request("DELETE", f"/api/v1/dns/records/{record_id}", api_url=args.api_url)
         print(green(f"Deleted record {args.record_id} from zone {args.zone_id}"))
 
 
 def cmd_lb(args, cfg):
     action = args.lb_action
     if action == "list":
-        res = api_request("GET", "/api/v1/loadbalancers", api_url=args.api_url)
+        res = api_request("GET", "/api/v1/network/load-balancers", api_url=args.api_url)
         format_output(res, args.output)
     elif action == "create":
-        body = {"name": args.name, "type": getattr(args, "type", "L7")}
-        res = api_request("POST", "/api/v1/loadbalancers", body, api_url=args.api_url)
-        print(green(f"Created loadbalancer {res.get('name')} ({res.get('id')})"))
-    elif action == "get":
-        res = api_request("GET", f"/api/v1/loadbalancers/{args.lb_id}", api_url=args.api_url)
-        format_output(res, args.output)
-    elif action == "delete":
-        api_request("DELETE", f"/api/v1/loadbalancers/{args.lb_id}", api_url=args.api_url)
-        print(green(f"Deleted loadbalancer {args.lb_id}"))
+        _require_confirmation(args, "Creating a load balancer registry entry")
+        body = {
+            "name": args.name,
+            "lb_type": args.type,
+            "protocol": args.protocol,
+            "port": args.port,
+            "target_port": args.target_port,
+            "vpc_id": args.vpc_id,
+        }
+        format_output(
+            api_request("POST", "/api/v1/network/load-balancers", body, api_url=args.api_url),
+            args.output,
+        )
 
 
 def cmd_workflows(args, cfg):
-    action = args.wf_action
-    if action == "list":
-        res = api_request("GET", "/api/v1/workflows", api_url=args.api_url)
-        format_output(res, args.output)
-    elif action == "create":
-        body = {"name": args.name, "definition": json.loads(args.definition)}
-        res = api_request("POST", "/api/v1/workflows", body, api_url=args.api_url)
-        print(green(f"Created workflow {res.get('name')} ({res.get('id')})"))
-    elif action == "run":
-        body = json.loads(args.input) if getattr(args, "input", None) else {}
-        res = api_request("POST", f"/api/v1/workflows/{args.workflow_id}/execute", body, api_url=args.api_url)
-        print(green(f"Workflow execution started. ID: {res.get('execution_id')}"))
-    elif action == "trace":
-        res = api_request("GET", f"/api/v1/workflows/executions/{args.execution_id}", api_url=args.api_url)
-        format_output(res, args.output)
-
-
-def cmd_stream(args, cfg):
-    action = args.stream_action
-    if action == "clusters list":
-        res = api_request("GET", "/api/v1/streams/clusters", api_url=args.api_url)
-        format_output(res, args.output)
-    elif action == "clusters create":
-        res = api_request("POST", "/api/v1/streams/clusters", {"name": args.name}, api_url=args.api_url)
-        print(green(f"Created cluster {res.get('name')} ({res.get('id')})"))
-    elif action == "topics list":
-        res = api_request("GET", f"/api/v1/streams/clusters/{args.cluster_id}/topics", api_url=args.api_url)
-        format_output(res, args.output)
-    elif action == "topics create":
-        body = {"name": args.name, "partitions": args.partitions}
-        res = api_request("POST", f"/api/v1/streams/clusters/{args.cluster_id}/topics", body, api_url=args.api_url)
-        print(green(f"Created topic {res.get('name')} with {args.partitions} partitions"))
+    res = api_request("GET", "/api/v1/operations/automation/workflows", api_url=args.api_url)
+    format_output(res, args.output)
 
 
 def cmd_billing(args, cfg):
     action = args.billing_action
     if action == "account":
         res = api_request("GET", "/api/v1/billing/account", api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            print(bold("=== Aravanta Billing Account ==="))
-            print(f"{'Account ID:':<18} {res.get('id')}")
-            print(f"{'Organization ID:':<18} {res.get('organization_id')}")
-            print(f"{'Status:':<18} {colorize_status(res.get('status'))}")
-            print(f"{'Currency:':<18} {res.get('currency')}")
-            print(f"{'Current Balance:':<18} ₹{res.get('balance', 0):,.2f}")
-            print(f"{'Credits:':<18} ₹{res.get('credits', 0):,.2f}")
-            print(f"{'Billing Cycle:':<18} {res.get('billing_cycle')}")
+        format_output(res, args.output)
     elif action == "usage":
-        params = []
+        params = {}
         if args.project:
-            params.append(f"project_id={args.project}")
+            params["project_id"] = args.project
         if getattr(args, "status", None):
-            params.append(f"status={args.status}")
-        query_str = f"?{'&'.join(params)}" if params else ""
+            params["status"] = args.status
+        query = urllib.parse.urlencode(params)
+        query_str = f"?{query}" if query else ""
         res = api_request("GET", f"/api/v1/billing/usage{query_str}", api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            headers = ["ID", "RESOURCE ID", "TYPE", "METER", "QTY", "UNIT", "STATUS"]
-            rows = []
-            for r in res:
-                rows.append([
-                    r.get("id", "")[:14],
-                    r.get("resource_id", "")[:16],
-                    r.get("resource_type", ""),
-                    r.get("meter_name", ""),
-                    str(r.get("quantity", 0)),
-                    r.get("unit", ""),
-                    colorize_status(r.get("status", ""))
-                ])
-            print_table(headers, rows)
+        format_output(res, args.output)
     elif action == "estimate":
         res = api_request("GET", "/api/v1/billing/estimate", api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            print(bold("=== Live Metered Billing Estimate ==="))
-            print(f"{'Subtotal:':<16} ₹{res.get('subtotal', 0):,.2f}")
-            print(f"{'CGST (9%):':<16} ₹{res.get('tax_cgst', 0):,.2f}")
-            print(f"{'SGST (9%):':<16} ₹{res.get('tax_sgst', 0):,.2f}")
-            print(f"{'Total Estimate:':<16} ₹{res.get('total_estimated', 0):,.2f} ({res.get('currency', 'INR')})")
-            print(f"{'Active Meters:':<16} {res.get('active_unbilled_meters', 0)}")
-            items = res.get("line_items", [])
-            if items:
-                print("\nItemized Breakdown:")
-                headers = ["RESOURCE", "TYPE", "METER", "QTY", "RATE", "AMOUNT"]
-                rows = []
-                for item in items:
-                    rows.append([
-                        item.get("resource_name", "")[:20],
-                        item.get("resource_type", ""),
-                        item.get("meter_name", ""),
-                        f"{item.get('quantity', 0)} {item.get('unit', '')}",
-                        f"₹{item.get('unit_price', 0):,.2f}",
-                        f"₹{item.get('amount', 0):,.2f}"
-                    ])
-                print_table(headers, rows)
+        format_output(res, args.output)
     elif action in ("invoices", "list"):
         res = api_request("GET", "/api/v1/billing/invoices", api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            headers = ["INVOICE ID", "PERIOD START", "PERIOD END", "TOTAL", "STATUS", "PAYMENT METHOD"]
-            rows = []
-            for inv in res:
-                rows.append([
-                    inv.get("id", ""),
-                    (inv.get("period_start") or "")[:10],
-                    (inv.get("period_end") or "")[:10],
-                    f"₹{inv.get('total', 0):,.2f}",
-                    colorize_status(inv.get("status", "")),
-                    inv.get("payment_method", "")
-                ])
-            print_table(headers, rows)
+        format_output(res, args.output)
     elif action == "pay":
+        _require_confirmation(args, "Paying an invoice")
         body = {
             "invoice_id": args.invoice_id,
-            "provider": args.provider or "sandbox",
-            "payment_method": args.method or "CLI_CHECKOUT"
+            "provider": args.provider,
+            "payment_method": args.method
         }
         res = api_request("POST", "/api/v1/billing/pay", body, api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            print(f"Payment {colorize_status(res.get('status'))}: Invoice {res.get('invoice_id')} settled for ₹{res.get('amount', 0):,.2f}")
+        format_output(res, args.output)
     elif action == "close-period":
-        res = api_request("POST", "/api/v1/billing/invoices/generate", {"payment_method": "CLI_AUTOPAY"}, api_url=args.api_url)
-        if args.output == "json":
-            print(json.dumps(res, indent=2))
-        else:
-            inv = res.get("invoice")
-            if inv:
-                print(green(f"Closed billing period. Finalized Invoice: {inv.get('id')} — Total: ₹{inv.get('total', 0):,.2f}"))
-            else:
-                print(res.get("message", "No unbilled usage found."))
+        _require_confirmation(args, "Closing a billing period")
+        res = api_request(
+            "POST",
+            "/api/v1/billing/invoices/generate",
+            {"payment_method": args.method},
+            api_url=args.api_url,
+        )
+        format_output(res, args.output)
 
 
 # ─── Parser Setup ────────────────────────────────────────────────────────────
 
 class AravantaArgumentParser(argparse.ArgumentParser):
     def print_help(self, file=None):
-        print(bold(cyan("Aravanta Cloud OS CLI (v2.0.0)")))
+        print(bold(cyan(f"Aravanta Cloud OS CLI (v{VERSION})")))
         print("First-class, API-first command-line interface for managing Aravanta Cloud.\n")
         print(bold("Core Commands:"))
         print(f"  {cyan('init'):<15} Initialize CLI and workspace")
@@ -869,7 +893,7 @@ class AravantaArgumentParser(argparse.ArgumentParser):
         print(bold("Infrastructure & Services:"))
         print(f"  {cyan('org'):<15} Manage organizations")
         print(f"  {cyan('project'):<15} Manage projects")
-        print(f"  {cyan('resource'):<15} Unified resource management")
+        print(f"  {cyan('resource'):<15} Inspect registry records")
         print(f"  {cyan('compute'):<15} Virtual machines and compute")
         print(f"  {cyan('functions'):<15} Serverless functions")
         print(f"  {cyan('lb'):<15} Load balancers")
@@ -877,9 +901,8 @@ class AravantaArgumentParser(argparse.ArgumentParser):
         
         print(bold("Data & Messaging:"))
         print(f"  {cyan('events'):<15} Event bus, queues, and topics")
-        print(f"  {cyan('stream'):<15} Stream processing (Kafka)")
         print(f"  {cyan('vault'):<15} Secrets and key management")
-        print(f"  {cyan('workflows'):<15} Orchestrate multi-step processes\n")
+        print(f"  {cyan('workflows'):<15} List automation workflows\n")
         
         print(bold("Operations:"))
         print(f"  {cyan('logs'):<15} View resource logs")
@@ -889,11 +912,12 @@ class AravantaArgumentParser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--api-url", default=None, help="Override Aravanta API endpoint")
-    common.add_argument("--output", choices=["table", "json", "yaml"], default="table", help="Output format")
-    common.add_argument("--json", action="store_true", help="Shortcut for --output json")
-    common.add_argument("--project", default=None, help="Target project ID")
-    common.add_argument("--region", default=None, help="Target region")
+    common.add_argument("--api-url", default=argparse.SUPPRESS, help="Override Aravanta API endpoint")
+    common.add_argument("--output", choices=["table", "json", "yaml"], default=argparse.SUPPRESS, help="Output format")
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="Shortcut for --output json")
+    common.add_argument("--project", default=argparse.SUPPRESS, help="Target project ID")
+    common.add_argument("--region", default=argparse.SUPPRESS, help="Target region")
+    common.add_argument("--confirm", action="store_true", default=argparse.SUPPRESS, help="Confirm a live or destructive operation")
 
     parser = AravantaArgumentParser(
         prog="aravanta",
@@ -902,7 +926,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"aravanta-cli {VERSION}")
 
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", parser_class=argparse.ArgumentParser)
 
     # Core
     subparsers.add_parser("init", help="Initialize CLI and workspace", parents=[common])
@@ -911,18 +935,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("shell", choices=["bash", "zsh", "powershell"], help="Target shell")
 
     p_logs = subparsers.add_parser("logs", help="View resource logs", parents=[common])
-    p_logs.add_argument("resource_id", help="Resource ID")
+    p_logs.add_argument("--service", help="Filter by service name")
+    p_logs.add_argument("--query", help="Filter log messages")
     p_logs.add_argument("--level", choices=["ERROR", "WARN", "INFO", "DEBUG"], help="Filter by level")
-    p_logs.add_argument("--lines", type=int, default=50, help="Number of lines to tail")
+    p_logs.add_argument("--lines", type=int, default=100, help="Maximum number of log entries")
 
     # Auth
     p_auth = subparsers.add_parser("auth", help="Manage authentication and sessions", parents=[common])
     p_auth_sub = p_auth.add_subparsers(dest="auth_action", required=True)
     p_login = p_auth_sub.add_parser("login", help="Log in with email and password", parents=[common])
     p_login.add_argument("--email", help="Account email")
-    p_login.add_argument("--password", help="Account password")
     p_tok = p_auth_sub.add_parser("token", help="Authenticate directly with a JWT token", parents=[common])
-    p_tok.add_argument("token", nargs="?", help="JWT access token from web console")
+    p_tok.add_argument("--stdin", action="store_true", help="Read the token from standard input")
     p_auth_sub.add_parser("logout", help="Log out of the current session", parents=[common])
     p_auth_sub.add_parser("whoami", help="Show the current authenticated identity", parents=[common])
 
@@ -954,7 +978,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prj_sw.add_argument("--project-id", required=True, help="Project ID")
 
     # Resource
-    p_res = subparsers.add_parser("resource", help="Manage unified cloud resources", parents=[common])
+    p_res = subparsers.add_parser("resource", help="Inspect control-plane registry records (not provisioning)", parents=[common])
     p_res_sub = p_res.add_subparsers(dest="res_action", required=True)
     p_res_list = p_res_sub.add_parser("list", help="List cloud resources", parents=[common])
     p_res_list.add_argument("--type", help="Filter by type (compute, storage, database, etc.)")
@@ -962,28 +986,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_res_sub.add_parser("ls", help="List cloud resources (alias)", parents=[common])
     p_res_get = p_res_sub.add_parser("get", help="Get resource details", parents=[common])
     p_res_get.add_argument("resource_id", help="Resource ID")
-    p_res_create = p_res_sub.add_parser("create", help="Create a resource", parents=[common])
-    p_res_create.add_argument("--name", required=True, help="Resource name")
-    p_res_create.add_argument("--type", required=True, help="compute, storage, database, etc.")
-    p_res_create.add_argument("--spec", help="Resource specification as JSON string")
-    p_res_act = p_res_sub.add_parser("action", help="Perform lifecycle action on a resource", parents=[common])
-    p_res_act.add_argument("resource_id", help="Resource ID")
-    p_res_act.add_argument("action_name", choices=["start", "stop", "terminate", "restart"], help="Action to perform")
-    p_res_del = p_res_sub.add_parser("delete", help="Delete a resource", parents=[common])
-    p_res_del.add_argument("resource_id", help="Resource ID")
-
     # Compute
     p_comp = subparsers.add_parser("compute", help="Manage compute instances and workloads", parents=[common])
     p_comp_sub = p_comp.add_subparsers(dest="compute_action", required=True)
-    p_comp_sub.add_parser("list", help="List compute instances", parents=[common])
-    p_comp_sub.add_parser("ls", help="List compute instances (alias)", parents=[common])
+    p_comp_list = p_comp_sub.add_parser("list", help="List compute instances", parents=[common])
+    p_comp_list.add_argument("--status", help="Filter by actual instance status")
+    p_comp_ls = p_comp_sub.add_parser("ls", help="List compute instances (alias)", parents=[common])
+    p_comp_ls.add_argument("--status", help="Filter by actual instance status")
     p_comp_get = p_comp_sub.add_parser("get", help="Get compute instance details", parents=[common])
     p_comp_get.add_argument("resource_id", help="Compute instance ID")
     p_comp_create = p_comp_sub.add_parser("create", help="Launch a compute instance", parents=[common])
     p_comp_create.add_argument("--name", required=True, help="Instance name")
-    p_comp_create.add_argument("--cpu", type=int, default=2, help="vCPU count")
-    p_comp_create.add_argument("--ram", type=int, default=4096, help="RAM in MB")
+    p_comp_create.add_argument("--instance-type", default="arv.medium", help="Provider instance type")
     p_comp_create.add_argument("--image", default="Ubuntu 22.04 LTS", help="OS Image")
+    p_comp_create.add_argument("--disk-gb", type=int, default=50, help="Root disk size in GB")
+    p_comp_create.add_argument("--provider", choices=["aws", "docker", "local"], help="Use a configured provider")
     for act in ("start", "stop", "restart", "delete"):
         p_act = p_comp_sub.add_parser(act, help=f"{act.capitalize()} a compute instance", parents=[common])
         p_act.add_argument("resource_id", help="Compute instance ID")
@@ -1013,106 +1030,84 @@ def build_parser() -> argparse.ArgumentParser:
     # Vault
     p_vault = subparsers.add_parser("vault", help="Secrets & Key Management", parents=[common])
     p_vault_sub = p_vault.add_subparsers(dest="vault_action", required=True)
-    p_vault_sub.add_parser("secrets list", help="List secrets")
-    p_v_sc = p_vault_sub.add_parser("secrets create", help="Create secret")
+    p_vault_sub.add_parser("secrets list", help="List secrets", parents=[common])
+    p_v_sc = p_vault_sub.add_parser("secrets create", help="Create secret", parents=[common])
     p_v_sc.add_argument("--name", required=True)
-    p_v_sc.add_argument("--value", required=True)
-    p_v_sg = p_vault_sub.add_parser("secrets get", help="Get secret")
+    p_v_sg = p_vault_sub.add_parser("secrets get", help="Get secret metadata", parents=[common])
     p_v_sg.add_argument("secret_id")
-    p_v_sr = p_vault_sub.add_parser("secrets rotate", help="Rotate secret")
+    p_v_sr = p_vault_sub.add_parser("secrets rotate", help="Rotate secret", parents=[common])
     p_v_sr.add_argument("secret_id")
-    p_v_sd = p_vault_sub.add_parser("secrets delete", help="Delete secret")
+    p_v_sd = p_vault_sub.add_parser("secrets delete", help="Delete secret", parents=[common])
     p_v_sd.add_argument("secret_id")
-    p_vault_sub.add_parser("keys list", help="List keys")
-    p_v_kc = p_vault_sub.add_parser("keys create", help="Create key")
+    p_vault_sub.add_parser("keys list", help="List keys", parents=[common])
+    p_v_kc = p_vault_sub.add_parser("keys create", help="Create key", parents=[common])
     p_v_kc.add_argument("--name", required=True)
-    p_v_kc.add_argument("--algorithm", required=True)
-    p_v_ke = p_vault_sub.add_parser("keys encrypt", help="Encrypt with key")
+    p_v_kc.add_argument("--algorithm", default="AES-256-GCM")
+    p_v_ke = p_vault_sub.add_parser("keys encrypt", help="Encrypt with key", parents=[common])
     p_v_ke.add_argument("key_id")
     p_v_ke.add_argument("--plaintext", required=True)
-    p_v_kd = p_vault_sub.add_parser("keys decrypt", help="Decrypt with key")
+    p_v_kd = p_vault_sub.add_parser("keys decrypt", help="Decrypt with key", parents=[common])
     p_v_kd.add_argument("key_id")
     p_v_kd.add_argument("--ciphertext", required=True)
-    p_vault_sub.add_parser("audit-log", help="Vault audit log")
+    p_vault_sub.add_parser("audit-log", help="Vault audit log", parents=[common])
 
     # Events
     p_evt = subparsers.add_parser("events", help="Event Bus & Queues", parents=[common])
     p_evt_sub = p_evt.add_subparsers(dest="events_action", required=True)
-    p_evt_sub.add_parser("queues list", help="List queues")
-    p_e_qc = p_evt_sub.add_parser("queues create", help="Create queue")
+    p_evt_sub.add_parser("queues list", help="List queues", parents=[common])
+    p_e_qc = p_evt_sub.add_parser("queues create", help="Create queue", parents=[common])
     p_e_qc.add_argument("--name", required=True)
     p_e_qc.add_argument("--type", choices=["STANDARD", "FIFO"], default="STANDARD")
-    p_e_qs = p_evt_sub.add_parser("queues send", help="Send to queue")
+    p_e_qs = p_evt_sub.add_parser("queues send", help="Send to queue", parents=[common])
     p_e_qs.add_argument("queue_id")
     p_e_qs.add_argument("--body", required=True, help="JSON message body")
-    p_e_qr = p_evt_sub.add_parser("queues receive", help="Receive from queue")
+    p_e_qr = p_evt_sub.add_parser("queues receive", help="Receive from queue", parents=[common])
     p_e_qr.add_argument("queue_id")
-    p_e_qp = p_evt_sub.add_parser("queues purge", help="Purge queue")
+    p_e_qp = p_evt_sub.add_parser("queues purge", help="Purge queue", parents=[common])
     p_e_qp.add_argument("queue_id")
-    p_e_qd = p_evt_sub.add_parser("queues delete", help="Delete queue")
+    p_e_qd = p_evt_sub.add_parser("queues delete", help="Delete queue", parents=[common])
     p_e_qd.add_argument("queue_id")
-    p_evt_sub.add_parser("topics list", help="List topics")
-    p_e_tc = p_evt_sub.add_parser("topics create", help="Create topic")
+    p_evt_sub.add_parser("topics list", help="List topics", parents=[common])
+    p_e_tc = p_evt_sub.add_parser("topics create", help="Create topic", parents=[common])
     p_e_tc.add_argument("--name", required=True)
-    p_e_tp = p_evt_sub.add_parser("topics publish", help="Publish to topic")
+    p_e_tp = p_evt_sub.add_parser("topics publish", help="Publish to topic", parents=[common])
     p_e_tp.add_argument("topic_id")
     p_e_tp.add_argument("--message", required=True, help="JSON message")
 
     # DNS
     p_dns = subparsers.add_parser("dns", help="DNS Management", parents=[common])
     p_dns_sub = p_dns.add_subparsers(dest="dns_action", required=True)
-    p_dns_sub.add_parser("zones list", help="List zones")
-    p_d_zc = p_dns_sub.add_parser("zones create", help="Create zone")
+    p_dns_sub.add_parser("zones list", help="List zones", parents=[common])
+    p_d_zc = p_dns_sub.add_parser("zones create", help="Create zone", parents=[common])
     p_d_zc.add_argument("--domain", required=True)
-    p_d_rl = p_dns_sub.add_parser("records list", help="List records")
+    p_d_rl = p_dns_sub.add_parser("records list", help="List records", parents=[common])
     p_d_rl.add_argument("zone_id")
-    p_d_rc = p_dns_sub.add_parser("records create", help="Create record")
+    p_d_rc = p_dns_sub.add_parser("records create", help="Create record", parents=[common])
     p_d_rc.add_argument("zone_id")
     p_d_rc.add_argument("--type", required=True)
     p_d_rc.add_argument("--name", required=True)
     p_d_rc.add_argument("--value", required=True)
     p_d_rc.add_argument("--ttl", type=int, default=300)
-    p_d_rd = p_dns_sub.add_parser("records delete", help="Delete record")
+    p_d_rd = p_dns_sub.add_parser("records delete", help="Delete record", parents=[common])
     p_d_rd.add_argument("zone_id")
     p_d_rd.add_argument("record_id")
 
     # LB
     p_lb = subparsers.add_parser("lb", help="Load Balancers", parents=[common])
     p_lb_sub = p_lb.add_subparsers(dest="lb_action", required=True)
-    p_lb_sub.add_parser("list", help="List load balancers")
-    p_lb_c = p_lb_sub.add_parser("create", help="Create load balancer")
+    p_lb_sub.add_parser("list", help="List load balancers", parents=[common])
+    p_lb_c = p_lb_sub.add_parser("create", help="Create a load balancer registry record", parents=[common])
     p_lb_c.add_argument("--name", required=True)
-    p_lb_c.add_argument("--type", choices=["L4", "L7"], default="L7")
-    p_lb_g = p_lb_sub.add_parser("get", help="Get load balancer")
-    p_lb_g.add_argument("lb_id")
-    p_lb_d = p_lb_sub.add_parser("delete", help="Delete load balancer")
-    p_lb_d.add_argument("lb_id")
+    p_lb_c.add_argument("--type", choices=["APPLICATION", "NETWORK"], default="APPLICATION")
+    p_lb_c.add_argument("--protocol", choices=["HTTP", "HTTPS", "TCP"], default="HTTPS")
+    p_lb_c.add_argument("--port", type=int, default=443)
+    p_lb_c.add_argument("--target-port", type=int, default=8080)
+    p_lb_c.add_argument("--vpc-id")
 
     # Workflows
     p_wf = subparsers.add_parser("workflows", help="Workflow Orchestration", parents=[common])
     p_wf_sub = p_wf.add_subparsers(dest="wf_action", required=True)
-    p_wf_sub.add_parser("list", help="List workflows")
-    p_wf_c = p_wf_sub.add_parser("create", help="Create workflow")
-    p_wf_c.add_argument("--name", required=True)
-    p_wf_c.add_argument("--definition", required=True, help="JSON definition")
-    p_wf_r = p_wf_sub.add_parser("run", help="Run workflow")
-    p_wf_r.add_argument("workflow_id")
-    p_wf_r.add_argument("--input", help="JSON input")
-    p_wf_t = p_wf_sub.add_parser("trace", help="Trace execution")
-    p_wf_t.add_argument("execution_id")
-
-    # Stream
-    p_st = subparsers.add_parser("stream", help="Stream Processing (Kafka)", parents=[common])
-    p_st_sub = p_st.add_subparsers(dest="stream_action", required=True)
-    p_st_sub.add_parser("clusters list", help="List clusters")
-    p_st_cc = p_st_sub.add_parser("clusters create", help="Create cluster")
-    p_st_cc.add_argument("--name", required=True)
-    p_st_tl = p_st_sub.add_parser("topics list", help="List topics in cluster")
-    p_st_tl.add_argument("cluster_id")
-    p_st_tc = p_st_sub.add_parser("topics create", help="Create topic in cluster")
-    p_st_tc.add_argument("cluster_id")
-    p_st_tc.add_argument("--name", required=True)
-    p_st_tc.add_argument("--partitions", type=int, required=True)
+    p_wf_sub.add_parser("list", help="List automation workflows", parents=[common])
 
     # Billing
     p_bill = subparsers.add_parser("billing", help="Inspect billing accounts, live estimates, meters, and invoices", parents=[common])
@@ -1125,19 +1120,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_bill_sub.add_parser("list", help="List finalized tenant invoices (alias)", parents=[common])
     p_bill_pay = p_bill_sub.add_parser("pay", help="Pay an invoice", parents=[common])
     p_bill_pay.add_argument("invoice_id", help="Invoice ID (e.g. INV-202609-ABCD)")
-    p_bill_pay.add_argument("--provider", default="sandbox", help="Payment provider")
-    p_bill_pay.add_argument("--method", default="CLI_CHECKOUT", help="Payment method name")
-    p_bill_sub.add_parser("close-period", help="Close period and generate invoice (test mode)", parents=[common])
+    p_bill_pay.add_argument("--provider", required=True, help="Configured payment provider")
+    p_bill_pay.add_argument("--method", required=True, help="Payment method configured for the account")
+    p_bill_close = p_bill_sub.add_parser("close-period", help="Close the current billing period and generate an invoice", parents=[common])
+    p_bill_close.add_argument("--method", required=True, help="Payment method to record on the invoice")
 
     return parser
 
 
-def main():
+def main(argv=None):
     parser = build_parser()
-    
-    # Custom fallback for space-separated subparsers like `vault secrets list`
-    args_list = sys.argv[1:]
-    for multi_word in [
+
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    multi_word_commands = [
         ("vault", "secrets", "list"), ("vault", "secrets", "create"), ("vault", "secrets", "get"),
         ("vault", "secrets", "rotate"), ("vault", "secrets", "delete"), ("vault", "keys", "list"),
         ("vault", "keys", "create"), ("vault", "keys", "encrypt"), ("vault", "keys", "decrypt"),
@@ -1145,67 +1140,82 @@ def main():
         ("events", "queues", "receive"), ("events", "queues", "purge"), ("events", "queues", "delete"),
         ("events", "topics", "list"), ("events", "topics", "create"), ("events", "topics", "publish"),
         ("dns", "zones", "list"), ("dns", "zones", "create"), ("dns", "records", "list"),
-        ("dns", "records", "create"), ("dns", "records", "delete"),
-        ("stream", "clusters", "list"), ("stream", "clusters", "create"),
-        ("stream", "topics", "list"), ("stream", "topics", "create")
-    ]:
-        if len(args_list) >= 3 and args_list[0] == multi_word[0] and args_list[1] == multi_word[1] and args_list[2] == multi_word[2]:
-            sys.argv[2] = f"{sys.argv[2]} {sys.argv[3]}"
-            del sys.argv[3]
-            break
+        ("dns", "records", "create"), ("dns", "records", "delete")
+    ]
+    for index in range(len(args_list) - 2):
+        for multi_word in multi_word_commands:
+            if tuple(args_list[index:index + 3]) == multi_word:
+                args_list[index + 1:index + 3] = [" ".join(multi_word[1:])]
+                break
             
-    args = parser.parse_args()
+    args = parser.parse_args(args_list)
 
+    args.api_url = getattr(args, "api_url", None)
+    args.output = getattr(args, "output", "table")
+    args.project = getattr(args, "project", None)
+    args.region = getattr(args, "region", None)
+    args.confirm = getattr(args, "confirm", False)
     if getattr(args, "json", False):
         args.output = "json"
 
     if not args.command:
         parser.print_help()
-        sys.exit(0)
+        return 0
 
-    cfg = load_config()
+    if args.command == "completion":
+        cmd_completion(args, {})
+        return 0
 
-    if args.command == "init":
-        cmd_init(args, cfg)
-    elif args.command == "doctor":
-        cmd_doctor(args, cfg)
-    elif args.command == "logs":
-        cmd_logs(args, cfg)
-    elif args.command == "completion":
-        cmd_completion(args, cfg)
-    elif args.command == "auth":
-        cmd_auth(args, cfg)
-    elif args.command == "whoami":
-        cmd_whoami(args, cfg)
-    elif args.command == "status":
-        cmd_status(args, cfg)
-    elif args.command == "org":
-        cmd_org(args, cfg)
-    elif args.command == "project":
-        cmd_project(args, cfg)
-    elif args.command == "resource":
-        cmd_resource(args, cfg)
-    elif args.command == "compute":
-        cmd_compute(args, cfg)
-    elif args.command == "functions":
-        cmd_functions(args, cfg)
-    elif args.command == "vault":
-        cmd_vault(args, cfg)
-    elif args.command == "events":
-        cmd_events(args, cfg)
-    elif args.command == "dns":
-        cmd_dns(args, cfg)
-    elif args.command == "lb":
-        cmd_lb(args, cfg)
-    elif args.command == "workflows":
-        cmd_workflows(args, cfg)
-    elif args.command == "stream":
-        cmd_stream(args, cfg)
-    elif args.command == "billing":
-        cmd_billing(args, cfg)
-    else:
-        parser.print_help()
+    try:
+        cfg = load_config()
+        if args.command == "init":
+            cmd_init(args, cfg)
+        elif args.command == "doctor":
+            cmd_doctor(args, cfg)
+        elif args.command == "logs":
+            cmd_logs(args, cfg)
+        elif args.command == "auth":
+            cmd_auth(args, cfg)
+        elif args.command == "whoami":
+            cmd_whoami(args, cfg)
+        elif args.command == "status":
+            cmd_status(args, cfg)
+        elif args.command == "org":
+            cmd_org(args, cfg)
+        elif args.command == "project":
+            cmd_project(args, cfg)
+        elif args.command == "resource":
+            cmd_resource(args, cfg)
+        elif args.command == "compute":
+            cmd_compute(args, cfg)
+        elif args.command == "functions":
+            cmd_functions(args, cfg)
+        elif args.command == "vault":
+            cmd_vault(args, cfg)
+        elif args.command == "events":
+            cmd_events(args, cfg)
+        elif args.command == "dns":
+            cmd_dns(args, cfg)
+        elif args.command == "lb":
+            cmd_lb(args, cfg)
+        elif args.command == "workflows":
+            cmd_workflows(args, cfg)
+        elif args.command == "billing":
+            cmd_billing(args, cfg)
+        else:
+            parser.print_help()
+            return 2
+    except CLIError as exc:
+        print(red(f"Error: {exc}"), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(red("Interrupted."), file=sys.stderr)
+        return 130
+    except EOFError:
+        print(red("Error: input was closed before the prompt was completed."), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

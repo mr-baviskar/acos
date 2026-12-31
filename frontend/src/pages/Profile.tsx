@@ -143,6 +143,9 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     timestamp?: string;
   }>({ hasPending: false });
   const [roleRequestSubmitting, setRoleRequestSubmitting] = useState(false);
+  const [roleRequests, setRoleRequests] = useState<any[]>([]);
+  const [roleRequestsLoading, setRoleRequestsLoading] = useState(false);
+  const [reviewingRoleRequestId, setReviewingRoleRequestId] = useState<string | null>(null);
 
   // Common UI State
   const [loading, setLoading] = useState(false);
@@ -155,9 +158,10 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const accountId = user?.account_id || user?.id || 'ARV-ACC-760499';
+  const accountId = user?.account_id || user?.id || '';
 
   const copyAccountId = () => {
+    if (!accountId) return;
     navigator.clipboard.writeText(accountId);
     setCopiedAccountId(true);
     showToast('Account ID copied to clipboard.');
@@ -170,13 +174,11 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
       const data = await apiFetch<any>('/api/v1/auth/role-request/status', {
         token: localStorage.getItem('aravanta_token')
       });
-      if (data?.has_pending_request && data.latest_request) {
-        setRoleRequestStatus({
-          hasPending: true,
-          details: data.latest_request.details,
-          timestamp: data.latest_request.timestamp
-        });
-      }
+      setRoleRequestStatus({
+        hasPending: Boolean(data?.has_pending_request),
+        details: data?.latest_request?.details,
+        timestamp: data?.latest_request?.timestamp
+      });
     } catch {
       // Ignore network errors on optional check
     }
@@ -186,19 +188,31 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     setMembersLoading(true);
     try {
       const data = await apiFetch<any[]>('/api/v1/auth/workspace/members', { token: localStorage.getItem('aravanta_token') });
-      if (Array.isArray(data) && data.length > 0) {
-        setMembers(data);
-      } else {
-        setMembers([
-          { id: 'm-01', email: user?.email || 'engineer@aravanta.com', full_name: fullName, role: user?.role || 'SuperAdmin', is_active: true }
-        ]);
-      }
-    } catch {
-      setMembers([
-        { id: 'm-01', email: user?.email || 'engineer@aravanta.com', full_name: fullName, role: user?.role || 'SuperAdmin', is_active: true }
-      ]);
+      setMembers(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setMembers([]);
+      showToast(err.message || 'Could not load workspace members.');
     } finally {
       setMembersLoading(false);
+    }
+  };
+
+  const fetchRoleRequests = async () => {
+    if (user?.role !== 'SuperAdmin') {
+      setRoleRequests([]);
+      return;
+    }
+    setRoleRequestsLoading(true);
+    try {
+      const data = await apiFetch<any[]>('/api/v1/auth/role-requests', {
+        token: localStorage.getItem('aravanta_token')
+      });
+      setRoleRequests(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setRoleRequests([]);
+      showToast(err.message || 'Could not load role requests.');
+    } finally {
+      setRoleRequestsLoading(false);
     }
   };
 
@@ -211,6 +225,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
   useEffect(() => {
     fetchWorkspaceMembers();
     fetchRoleRequestStatus();
+    fetchRoleRequests();
     const token = localStorage.getItem('aravanta_token');
     if (token) {
       apiFetch<any>('/api/v1/auth/me', { token })
@@ -255,7 +270,15 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.email]);
+  }, [user?.email, user?.role]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      fetchRoleRequestStatus();
+      if (user?.role === 'SuperAdmin') fetchRoleRequests();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [user?.role]);
 
   // Handle Avatar File Upload
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -485,8 +508,8 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
 
       setRoleRequestStatus({
         hasPending: true,
-        details: `Requested elevation to '${requestedTargetRole}'. Reason: ${roleRequestReason.trim()}`,
-        timestamp: new Date().toISOString()
+        details: res.reason,
+        timestamp: res.created_at
       });
 
       setRoleRequestModalOpen(false);
@@ -604,6 +627,31 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     }
   };
 
+  const handleReviewRoleRequest = async (requestId: string, decision: 'APPROVED' | 'REJECTED') => {
+    setReviewingRoleRequestId(requestId);
+    try {
+      const result = await apiFetch<any>(`/api/v1/auth/role-requests/${encodeURIComponent(requestId)}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+        token: localStorage.getItem('aravanta_token')
+      });
+      setRoleRequests(prev => prev.filter(item => item.id !== requestId));
+      showToast(decision === 'APPROVED' ? `Role updated to ${result.role}.` : 'Role request rejected.');
+      fetchWorkspaceMembers();
+      fetchRoleRequests();
+      if ((result.requester_email || '').toLowerCase() === (user?.email || '').toLowerCase()) {
+        const fresh = await apiFetch<any>('/api/v1/auth/me', {
+          token: localStorage.getItem('aravanta_token')
+        });
+        if (fresh?.id) onUpdateUser({ ...user, ...fresh });
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Could not review role request.');
+    } finally {
+      setReviewingRoleRequestId(null);
+    }
+  };
+
   const handleRevokeMember = async (memberId: string, memberEmail: string) => {
     if (memberEmail.toLowerCase() === (user?.email || '').toLowerCase()) {
       showToast('Cannot remove workspace owner.');
@@ -664,7 +712,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
   );
 
   const userInitial = (fullName || user?.email || 'U').charAt(0).toUpperCase();
-  const currentRole = user?.role || 'SuperAdmin';
+  const currentRole = user?.role || 'Viewer';
   const qrUrl = mfaSetupData?.otpauth_url 
     ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(mfaSetupData.otpauth_url)}`
     : '';
@@ -766,15 +814,16 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
             </div>
 
             <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-              <span className="truncate">{user?.email || 'engineer@aravanta.com'}</span>
+              <span className="truncate">{user?.email || 'Email unavailable'}</span>
               <span>•</span>
               <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                <span>ID: {accountId}</span>
+                <span>ID: {accountId || 'unavailable'}</span>
                 <button
                   type="button"
                   onClick={copyAccountId}
+                  disabled={!accountId}
                   title="Copy account ID"
-                  className="hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {copiedAccountId ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 </button>
@@ -972,7 +1021,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
                   </label>
                   <input
                     type="email"
-                    value={user?.email || 'yashbaviskar47@gmail.com'}
+                    value={user?.email || ''}
                     disabled
                     className="w-full px-4 py-2.5 text-xs bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-400 dark:text-slate-500 cursor-not-allowed"
                   />
@@ -1288,6 +1337,63 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
                 </button>
               </div>
             </div>
+
+            {currentRole === 'SuperAdmin' && (
+              <section className="rounded-xl border border-amber-200 dark:border-amber-900/50 overflow-hidden">
+                <div className="px-4 py-3 bg-amber-50/70 dark:bg-amber-950/20 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">Role requests</h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Review access changes requested by registered users.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 text-xs font-bold border border-amber-200 dark:border-amber-900/50">
+                    {roleRequests.length}
+                  </span>
+                </div>
+                {roleRequestsLoading ? (
+                  <p className="p-4 text-xs text-slate-500">Loading role requests...</p>
+                ) : roleRequests.length === 0 ? (
+                  <p className="p-4 text-xs text-slate-500">No pending role requests.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {roleRequests.map((item) => (
+                      <div key={item.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            {item.requester_email} requests {item.requested_role}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 break-words">
+                            {item.reason}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-400">
+                            {item.created_at ? new Date(item.created_at).toLocaleString() : 'Request time unavailable'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleReviewRoleRequest(item.id, 'REJECTED')}
+                            disabled={reviewingRoleRequestId === item.id}
+                            className="px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 rounded-lg disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewRoleRequest(item.id, 'APPROVED')}
+                            disabled={reviewingRoleRequestId === item.id}
+                            className="px-3 py-2 text-xs font-bold text-[#241605] bg-[#d99a3a] hover:bg-[#f0b656] rounded-lg disabled:opacity-50"
+                          >
+                            {reviewingRoleRequestId === item.id ? 'Reviewing...' : 'Approve'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Search Bar */}
             <div className="relative w-full sm:max-w-md">

@@ -10,7 +10,9 @@ from sqlalchemy import or_, func
 from pydantic import BaseModel, model_validator
 from app.core.database import get_db
 from app.core.security import get_password_hash, verify_password, create_access_token, generate_mfa_secret, verify_mfa_token
-from app.services.arvgate.models import User, AuditLog, generate_account_id, generate_workspace_id
+from app.services.arvgate.models import (
+    User, AuditLog, RoleChangeRequestRecord, generate_account_id, generate_workspace_id
+)
 from app.services.arvgate.schemas import (
     UserRegister, UserLogin, TokenResponse, MFAVerifyRequest, 
     UserResponse, AuditLogResponse, PasswordResetRequest, PasswordResetConfirm,
@@ -865,6 +867,10 @@ class RoleChangeRequest(BaseModel):
     requested_role: str
     reason: str
 
+class RoleChangeReview(BaseModel):
+    decision: str
+    reason: Optional[str] = None
+
 @router.post("/role-request")
 def request_role_change(
     req: RoleChangeRequest,
@@ -879,19 +885,29 @@ def request_role_change(
     if not req.reason or len(req.reason.strip()) < 5:
         raise HTTPException(status_code=400, detail="Please provide a valid justification (minimum 5 characters)")
 
-    # 1. Log audit record
-    log_audit(
-        db, current_user.email, "ROLE_CHANGE_REQUESTED", "IAM", request,
-        f"User {current_user.email} (current: {current_user.role}) requested elevation to '{req.requested_role}'. Justification: {req.reason.strip()}",
-        workspace_id=current_user.workspace_id
-    )
+    db.query(User).filter(User.id == current_user.id).with_for_update().first()
+    pending_request = db.query(RoleChangeRequestRecord).filter(
+        RoleChangeRequestRecord.requester_id == current_user.id,
+        RoleChangeRequestRecord.status == "PENDING"
+    ).first()
+    if pending_request:
+        raise HTTPException(status_code=409, detail="You already have a pending role request.")
 
-    # 2. Emit real notification for all SuperAdmins in workspace or system
+    role_request = RoleChangeRequestRecord(
+        workspace_id=current_user.workspace_id,
+        requester_id=current_user.id,
+        requester_email=current_user.email,
+        requested_role=req.requested_role,
+        reason=req.reason.strip(),
+    )
+    db.add(role_request)
+    db.flush()
+
     superadmins = db.query(User).filter(
         User.role == "SuperAdmin",
         User.is_active == True
     ).all()
-    
+
     caller_display = current_user.full_name or current_user.email
     for sa in superadmins:
         emit_notification(
@@ -904,7 +920,6 @@ def request_role_change(
             link="/dashboard?tab=profile&subtab=workspace"
         )
 
-    # 3. Emit confirmation notification to the user themselves
     emit_notification(
         db=db,
         user_id=current_user.id,
@@ -915,12 +930,114 @@ def request_role_change(
         link="/dashboard?tab=profile&subtab=permissions"
     )
 
+    log_audit(
+        db, current_user.email, "ROLE_CHANGE_REQUESTED", "IAM", request,
+        f"Request {role_request.id}: user {current_user.email} (current: {current_user.role}) "
+        f"requested '{req.requested_role}'. Reason: {req.reason.strip()}",
+        workspace_id=current_user.workspace_id
+    )
+
     return {
-        "status": "success",
+        "status": role_request.status,
+        "request_id": role_request.id,
         "message": f"Role change request to '{req.requested_role}' successfully submitted to SuperAdmin for approval.",
         "requested_role": req.requested_role,
-        "reason": req.reason.strip(),
-        "created_at": datetime.datetime.utcnow().isoformat()
+        "reason": role_request.reason,
+        "created_at": role_request.created_at.isoformat()
+    }
+
+@router.get("/role-requests")
+def list_role_change_requests(
+    current_user: User = Depends(require_roles(["SuperAdmin"])),
+    db: Session = Depends(get_db)
+):
+    requests = db.query(RoleChangeRequestRecord).filter(
+        RoleChangeRequestRecord.status == "PENDING"
+    ).order_by(RoleChangeRequestRecord.created_at.asc()).all()
+    return [{
+        "id": item.id,
+        "workspace_id": item.workspace_id,
+        "requester_id": item.requester_id,
+        "requester_email": item.requester_email,
+        "requested_role": item.requested_role,
+        "reason": item.reason,
+        "status": item.status,
+        "reviewer_email": item.reviewer_email,
+        "review_reason": item.review_reason,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "reviewed_at": item.reviewed_at.isoformat() if item.reviewed_at else None,
+    } for item in requests]
+
+@router.post("/role-requests/{request_id}/review")
+def review_role_change_request(
+    request_id: str,
+    req: RoleChangeReview,
+    request: Request,
+    current_user: User = Depends(require_roles(["SuperAdmin"])),
+    db: Session = Depends(get_db)
+):
+    decision = req.decision.strip().upper()
+    if decision not in ("APPROVED", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Decision must be APPROVED or REJECTED.")
+
+    role_request = db.query(RoleChangeRequestRecord).filter(
+        RoleChangeRequestRecord.id == request_id
+    ).with_for_update().first()
+    if not role_request:
+        raise HTTPException(status_code=404, detail="Role request not found.")
+    if role_request.status != "PENDING":
+        raise HTTPException(status_code=409, detail="This role request has already been reviewed.")
+
+    target_user = db.query(User).filter(User.id == role_request.requester_id).with_for_update().first()
+    if not target_user or not target_user.is_active:
+        raise HTTPException(status_code=409, detail="The requesting account is missing or inactive.")
+
+    old_role = target_user.role
+    if decision == "APPROVED":
+        if role_request.requested_role not in ALLOWED_ROLES:
+            raise HTTPException(status_code=409, detail="The requested role is no longer valid.")
+        if old_role == "SuperAdmin" and role_request.requested_role != "SuperAdmin":
+            active_superadmins = db.query(User).filter(
+                User.role == "SuperAdmin",
+                User.is_active == True
+            ).count()
+            if active_superadmins <= 1:
+                raise HTTPException(status_code=409, detail="Cannot demote the only active SuperAdmin.")
+        target_user.role = role_request.requested_role
+
+    role_request.status = decision
+    role_request.reviewer_id = current_user.id
+    role_request.reviewer_email = current_user.email
+    role_request.review_reason = req.reason.strip() if req.reason and req.reason.strip() else None
+    role_request.reviewed_at = datetime.datetime.utcnow()
+    emit_notification(
+        db=db,
+        user_id=target_user.id,
+        workspace_id=target_user.workspace_id,
+        title="Role request reviewed",
+        message=(
+            f"Your role request was approved. Your current role is {target_user.role}."
+            if decision == "APPROVED"
+            else "Your role request was rejected."
+        ),
+        type="success" if decision == "APPROVED" else "warning",
+        link="/dashboard?tab=profile&subtab=permissions"
+    )
+
+    log_audit(
+        db, current_user.email, f"ROLE_CHANGE_{decision}", "IAM", request,
+        f"Request {role_request.id} for {target_user.email}: {old_role} -> "
+        f"{target_user.role}; reviewer reason: {role_request.review_reason or 'None'}",
+        workspace_id=role_request.workspace_id
+    )
+
+    return {
+        "id": role_request.id,
+        "status": role_request.status,
+        "requester_email": target_user.email,
+        "previous_role": old_role,
+        "role": target_user.role,
+        "reviewed_at": role_request.reviewed_at.isoformat(),
     }
 
 @router.get("/role-request/status")
@@ -928,20 +1045,21 @@ def get_role_request_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    latest_req = db.query(AuditLog).filter(
-        AuditLog.user_email == current_user.email,
-        AuditLog.action == "ROLE_CHANGE_REQUESTED"
-    ).order_by(AuditLog.timestamp.desc()).first()
+    latest_req = db.query(RoleChangeRequestRecord).filter(
+        RoleChangeRequestRecord.requester_id == current_user.id
+    ).order_by(RoleChangeRequestRecord.created_at.desc()).first()
 
     if not latest_req:
         return {"has_pending_request": False, "latest_request": None}
 
     return {
-        "has_pending_request": True,
+        "has_pending_request": latest_req.status == "PENDING",
         "latest_request": {
             "id": latest_req.id,
-            "timestamp": latest_req.timestamp.isoformat() if latest_req.timestamp else None,
-            "details": latest_req.details
+            "timestamp": latest_req.created_at.isoformat() if latest_req.created_at else None,
+            "details": latest_req.reason,
+            "requested_role": latest_req.requested_role,
+            "status": latest_req.status,
         }
     }
 

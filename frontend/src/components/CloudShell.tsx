@@ -56,7 +56,7 @@ export const CloudShell: React.FC<CloudShellProps> = ({ isOpen, onClose, token, 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const username = user?.email ? user.email.split('@')[0] : 'cloud-operator';
-  const roleName = user?.role || user?.roles?.[0] || 'SuperAdmin';
+  const roleName = user?.role || user?.roles?.[0] || 'Viewer';
 
   useEffect(() => {
     if (isOpen && shellSize !== 'minimized') {

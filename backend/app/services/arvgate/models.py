@@ -1,5 +1,6 @@
 import datetime
 import random
+import uuid
 from sqlalchemy import Column, String, Integer, Boolean, DateTime, Text
 from app.core.database import Base
 
@@ -39,3 +40,19 @@ class AuditLog(Base):
     ip_address = Column(String(45), nullable=True)
     details = Column(Text, nullable=True)
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+
+class RoleChangeRequestRecord(Base):
+    __tablename__ = "role_change_requests"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    workspace_id = Column(String(50), index=True, nullable=True)
+    requester_id = Column(String(36), index=True, nullable=False)
+    requester_email = Column(String(255), index=True, nullable=False)
+    requested_role = Column(String(50), nullable=False)
+    reason = Column(Text, nullable=False)
+    status = Column(String(20), default="PENDING", index=True, nullable=False)
+    reviewer_id = Column(String(36), nullable=True)
+    reviewer_email = Column(String(255), nullable=True)
+    review_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
