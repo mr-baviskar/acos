@@ -12,8 +12,6 @@ for _p in [_file_dir, _file_dir / "backend", _file_dir.parent, _file_dir.parent 
         sys.path.insert(0, str(_p))
 
 # Environment fallbacks
-if not os.environ.get("SECRET_KEY"):
-    os.environ["SECRET_KEY"] = "aravanta_prod_live_sec_key_9f82b71e84a20c4e8d35f76a1b94c032e578"
 if not os.environ.get("DATABASE_URL"):
     os.environ["DATABASE_URL"] = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 
