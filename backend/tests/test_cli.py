@@ -5,6 +5,7 @@ Tests CLI argument parsing, formatters, and command execution.
 import sys
 import subprocess
 from pathlib import Path
+import re
 import pytest
 
 CLI_PATH = Path(__file__).resolve().parent.parent.parent / "cli" / "aravanta.py"
@@ -13,13 +14,13 @@ CLI_PATH = Path(__file__).resolve().parent.parent.parent / "cli" / "aravanta.py"
 def test_cli_version_flag():
     result = subprocess.run([sys.executable, str(CLI_PATH), "--version"], capture_output=True, text=True)
     assert result.returncode == 0
-    assert "aravanta-cli 1.0.0" in result.stdout or "aravanta-cli 1.0.0" in result.stderr
+    assert re.fullmatch(r"aravanta-cli \d+\.\d+\.\d+\n?", result.stdout)
 
 
 def test_cli_help_flag():
     result = subprocess.run([sys.executable, str(CLI_PATH), "--help"], capture_output=True, text=True)
     assert result.returncode == 0
-    assert "usage: aravanta" in result.stdout
+    assert "Aravanta Cloud OS CLI" in result.stdout
     assert "auth" in result.stdout
     assert "org" in result.stdout
     assert "project" in result.stdout
@@ -33,9 +34,9 @@ def test_cli_parser_subcommands():
 
     parser = aravanta.build_parser()
     
-    # Test version command
-    args = parser.parse_args(["version"])
-    assert args.command == "version"
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["--version"])
+    assert exc_info.value.code == 0
 
     # Test org create
     args = parser.parse_args(["org", "create", "--name", "Test Org", "--slug", "test-org"])

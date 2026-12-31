@@ -10,9 +10,7 @@ if str(_backend_root) not in sys.path:
 if str(_current_file.parent) not in sys.path:
     sys.path.insert(0, str(_current_file.parent))
 
-# Fallbacks for critical environment variables on serverless cold starts
-if not os.environ.get("SECRET_KEY"):
-    os.environ["SECRET_KEY"] = "aravanta_prod_live_sec_key_9f82b71e84a20c4e8d35f76a1b94c032e578"
+# Fallback for database configuration on serverless cold starts
 if not os.environ.get("DATABASE_URL"):
     os.environ["DATABASE_URL"] = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 
