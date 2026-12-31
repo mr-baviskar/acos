@@ -13,13 +13,13 @@ CLI_PATH = Path(__file__).resolve().parent.parent.parent / "cli" / "aravanta.py"
 def test_cli_version_flag():
     result = subprocess.run([sys.executable, str(CLI_PATH), "--version"], capture_output=True, text=True)
     assert result.returncode == 0
-    assert "aravanta-cli 1.0.0" in result.stdout or "aravanta-cli 1.0.0" in result.stderr
+    assert "aravanta-cli 2.0.0" in result.stdout or "aravanta-cli 2.0.0" in result.stderr
 
 
 def test_cli_help_flag():
     result = subprocess.run([sys.executable, str(CLI_PATH), "--help"], capture_output=True, text=True)
     assert result.returncode == 0
-    assert "usage: aravanta" in result.stdout
+    assert "Aravanta Cloud OS CLI (v2.0.0)" in result.stdout
     assert "auth" in result.stdout
     assert "org" in result.stdout
     assert "project" in result.stdout
@@ -33,9 +33,9 @@ def test_cli_parser_subcommands():
 
     parser = aravanta.build_parser()
     
-    # Test version command
-    args = parser.parse_args(["version"])
-    assert args.command == "version"
+    args = parser.parse_args(["org", "list"])
+    assert args.command == "org"
+    assert args.org_action == "list"
 
     # Test org create
     args = parser.parse_args(["org", "create", "--name", "Test Org", "--slug", "test-org"])
