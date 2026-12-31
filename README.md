@@ -1,4 +1,4 @@
-# Aravanta CloudOS
+# Aravanta CloudOS 
 
 Aravanta CloudOS is a cloud operations project with a React dashboard, a FastAPI control-plane API, and a cross-platform `aravanta` CLI. The repository also contains service-specific verification notes and deployment/operations configuration.
 
