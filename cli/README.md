@@ -72,7 +72,25 @@ Configuration and credentials are automatically stored in standard user director
 
 ---
 
-## 4. Core Cloud Operations
+## 4. Uninstall
+
+Run this from any terminal on Windows, macOS, or Linux:
+
+```bash
+aravanta uninstall --confirm
+```
+
+This removes the installed CLI files and its PATH entry. Saved configuration and credentials are kept by default; remove those too with:
+
+```bash
+aravanta uninstall --confirm --purge-config
+```
+
+Open a new terminal after uninstalling so the updated PATH takes effect.
+
+---
+
+## 5. Core Cloud Operations
 
 ### Virtual Machines & Compute
 ```bash
@@ -121,7 +139,7 @@ Use `--confirm` for commands that create, delete, pay, or otherwise change live 
 
 ---
 
-## 5. Development & Contributing (Source Repo Only)
+## 6. Development & Contributing (Source Repo Only)
 
 If you are a contributor working directly inside the private `acos` developer source repository:
 

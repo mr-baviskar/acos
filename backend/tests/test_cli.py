@@ -26,6 +26,7 @@ def test_cli_help_flag():
     assert "project" in result.stdout
     assert "compute" in result.stdout
     assert "resource" in result.stdout
+    assert "uninstall" in result.stdout
 
 
 def test_cli_parser_subcommands():
@@ -61,6 +62,145 @@ def test_cli_parser_subcommands():
     args = parser.parse_args(["--json", "--api-url", "https://api.example.test", "compute", "list"])
     assert args.json is True
     assert args.api_url == "https://api.example.test"
+
+
+def test_uninstall_requires_confirmation_and_preserves_config(monkeypatch, tmp_path, capsys):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    config_dir = tmp_path / ".aravanta"
+    install_dir = config_dir / "bin"
+    install_dir.mkdir(parents=True)
+    cli_file = install_dir / "aravanta"
+    cli_file.write_text("cli", encoding="utf-8")
+    config_file = config_dir / "config.json"
+    config_file.write_text('{"token": "saved"}', encoding="utf-8")
+    profile = tmp_path / ".profile"
+    profile.write_text(
+        'export PATH=$HOME/.aravanta/bin:$PATH\nexport PATH="$HOME/custom:$PATH"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(aravanta, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(aravanta, "CONFIG_FILE", config_file)
+
+    assert aravanta.main(["uninstall"]) == 1
+    assert cli_file.exists()
+    assert "--confirm" in capsys.readouterr().err
+
+    assert aravanta.main(["uninstall", "--confirm"]) == 0
+    assert not cli_file.exists()
+    assert config_file.exists()
+    assert profile.read_text(encoding="utf-8") == 'export PATH="$HOME/custom:$PATH"\n'
+
+
+def test_uninstall_can_purge_configuration(monkeypatch, tmp_path):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    config_dir = tmp_path / ".aravanta"
+    config_dir.mkdir()
+    config_file = config_dir / "config.json"
+    config_file.write_text('{"token": "saved"}', encoding="utf-8")
+    monkeypatch.setattr(aravanta, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(aravanta, "CONFIG_FILE", config_file)
+
+    assert aravanta.main(["uninstall", "--confirm", "--purge-config"]) == 0
+    assert not config_file.exists()
+    assert not config_dir.exists()
+
+
+def test_windows_uninstall_path_match_is_exact():
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    cleaned = aravanta._windows_path_without_install(
+        r"C:\Tools;C:\Users\Tester\.aravanta\bin;C:\Users\Tester\.aravanta\bin-extra",
+        r"c:\users\tester\.aravanta\bin\\",
+    )
+    assert cleaned == r"C:\Tools;C:\Users\Tester\.aravanta\bin-extra"
+
+
+def test_windows_uninstall_updates_user_path_registry(monkeypatch):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    class RegistryKey:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class FakeWinreg:
+        HKEY_CURRENT_USER = object()
+        KEY_QUERY_VALUE = 1
+        KEY_SET_VALUE = 2
+        REG_EXPAND_SZ = 3
+
+        def __init__(self):
+            self.path = r"C:\Tools;C:\Users\Tester\.aravanta\bin;C:\MoreTools"
+
+        def OpenKey(self, *_args):
+            return RegistryKey()
+
+        def QueryValueEx(self, _key, _name):
+            return self.path, self.REG_EXPAND_SZ
+
+        def SetValueEx(self, _key, _name, _reserved, _value_type, value):
+            self.path = value
+
+    winreg = FakeWinreg()
+    monkeypatch.setitem(sys.modules, "winreg", winreg)
+    aravanta._remove_windows_user_path_entry(r"C:\Users\Tester\.aravanta\bin")
+    assert winreg.path == r"C:\Tools;C:\MoreTools"
+
+
+def test_uninstall_removes_windows_shims(monkeypatch, tmp_path):
+    sys.path.insert(0, str(CLI_PATH.parent))
+    import aravanta
+
+    config_dir = tmp_path / ".aravanta"
+    install_dir = config_dir / "bin"
+    install_dir.mkdir(parents=True)
+
+    class RegistryKey:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class FakeWinreg:
+        HKEY_CURRENT_USER = object()
+        KEY_QUERY_VALUE = 1
+        KEY_SET_VALUE = 2
+        REG_EXPAND_SZ = 3
+
+        def __init__(self):
+            self.path = str(install_dir)
+
+        def OpenKey(self, *_args):
+            return RegistryKey()
+
+        def QueryValueEx(self, _key, _name):
+            return self.path, self.REG_EXPAND_SZ
+
+        def SetValueEx(self, _key, _name, _reserved, _value_type, value):
+            self.path = value
+
+    winreg = FakeWinreg()
+    for filename in ("aravanta.py", "aravanta.cmd", "aravanta.ps1"):
+        (install_dir / filename).write_text("cli", encoding="utf-8")
+    monkeypatch.setattr(aravanta, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(aravanta, "CONFIG_FILE", config_dir / "config.json")
+    monkeypatch.setattr(aravanta.sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "winreg", winreg)
+
+    assert aravanta.main(["uninstall", "--confirm"]) == 0
+    assert not any((install_dir / name).exists() for name in (
+        "aravanta.py", "aravanta.cmd", "aravanta.ps1"
+    ))
+    assert winreg.path == ""
 
 
 def test_main_handles_missing_confirmation(monkeypatch, capsys):

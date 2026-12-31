@@ -12,6 +12,7 @@ import json
 import argparse
 import getpass
 import tempfile
+import ntpath
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -343,6 +344,115 @@ def cmd_init(args, cfg):
     print(green("\nInitialization complete! Run 'aravanta --help' to see available commands."))
 
 
+def _windows_path_without_install(path_value, install_dir):
+    normalized_install_dir = ntpath.normcase(ntpath.normpath(str(install_dir)))
+    return ";".join(
+        entry for entry in path_value.split(";")
+        if ntpath.normcase(ntpath.normpath(entry.strip().strip('"'))) != normalized_install_dir
+    )
+
+
+def _remove_windows_user_path_entry(install_dir):
+    try:
+        import winreg
+    except ImportError as exc:
+        raise CLIError("Could not access the Windows user PATH registry value.") from exc
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            "Environment",
+            0,
+            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
+        ) as key:
+            path_value, value_type = winreg.QueryValueEx(key, "Path")
+            if not isinstance(path_value, str):
+                raise CLIError("The Windows user PATH registry value is not text.")
+            cleaned_path = _windows_path_without_install(path_value, install_dir)
+            if cleaned_path != path_value:
+                winreg.SetValueEx(key, "Path", 0, value_type, cleaned_path)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise CLIError(f"Could not update the Windows user PATH: {exc}") from exc
+
+
+def _remove_posix_path_entries(install_dir, home):
+    injected_entries = {
+        'export PATH="$HOME/.aravanta/bin:$PATH"',
+        "export PATH=$HOME/.aravanta/bin:$PATH",
+        f'export PATH="{install_dir}:$PATH"',
+        f"export PATH={install_dir}:$PATH",
+    }
+    for profile_name in (".zshrc", ".bashrc", ".profile"):
+        profile = home / profile_name
+        if not profile.is_file():
+            continue
+        try:
+            lines = profile.read_text(encoding="utf-8").splitlines(keepends=True)
+            cleaned_lines = [
+                line for line in lines
+                if line.rstrip("\r\n").strip() not in injected_entries
+            ]
+            if len(cleaned_lines) != len(lines):
+                profile.write_text("".join(cleaned_lines), encoding="utf-8")
+        except OSError as exc:
+            raise CLIError(f"Could not update shell profile {profile}: {exc}") from exc
+
+
+def _remove_posix_system_link(install_dir):
+    link = Path("/usr/local/bin/aravanta")
+    if not link.is_symlink():
+        return
+    try:
+        if link.resolve(strict=False) == (install_dir / "aravanta").resolve(strict=False):
+            link.unlink()
+    except OSError as exc:
+        raise CLIError(f"Could not remove CLI symlink {link}: {exc}") from exc
+
+
+def cmd_uninstall(args):
+    if not args.confirm:
+        raise CLIError("Uninstall removes CLI files. Re-run with --confirm.")
+
+    install_dir = CONFIG_DIR / "bin"
+    if sys.platform == "win32":
+        filenames = ("aravanta.py", "aravanta.cmd", "aravanta.ps1")
+    else:
+        filenames = ("aravanta",)
+        _remove_posix_system_link(install_dir)
+
+    for filename in filenames:
+        target = install_dir / filename
+        if target.is_file() or target.is_symlink():
+            try:
+                target.unlink()
+            except OSError as exc:
+                raise CLIError(f"Could not remove CLI file {target}: {exc}") from exc
+        elif target.exists():
+            raise CLIError(f"Refusing to remove non-file CLI path: {target}")
+
+    if sys.platform == "win32":
+        _remove_windows_user_path_entry(install_dir)
+    else:
+        _remove_posix_path_entries(install_dir, CONFIG_DIR.parent)
+
+    if args.purge_config and CONFIG_FILE.exists():
+        try:
+            CONFIG_FILE.unlink()
+            if not any(CONFIG_DIR.iterdir()):
+                CONFIG_DIR.rmdir()
+        except OSError as exc:
+            raise CLIError(f"Could not remove CLI configuration {CONFIG_FILE}: {exc}") from exc
+
+    print(green("Aravanta CLI uninstalled successfully."))
+    if args.purge_config:
+        print("CLI configuration and saved credentials were removed.")
+    else:
+        print(f"Configuration was kept at {CONFIG_FILE}.")
+    print("Open a new terminal to apply PATH changes.")
+
+
 def cmd_doctor(args, cfg):
     print(bold("Aravanta Cloud OS Diagnostics\n"))
     checks = []
@@ -414,7 +524,7 @@ def cmd_logs(args, cfg):
 
 
 def cmd_completion(args, cfg):
-    commands = "init doctor completion logs auth whoami status org project resource compute functions vault events dns lb workflows billing"
+    commands = "init uninstall doctor completion logs auth whoami status org project resource compute functions vault events dns lb workflows billing"
     if args.shell == "bash":
         print(f"""_aravanta_complete() {{
   local current="${{COMP_WORDS[COMP_CWORD]}}"
@@ -884,6 +994,7 @@ class AravantaArgumentParser(argparse.ArgumentParser):
         print("First-class, API-first command-line interface for managing Aravanta Cloud.\n")
         print(bold("Core Commands:"))
         print(f"  {cyan('init'):<15} Initialize CLI and workspace")
+        print(f"  {cyan('uninstall'):<15} Remove the CLI from this computer")
         print(f"  {cyan('auth'):<15} Manage authentication")
         print(f"  {cyan('whoami'):<15} Show active authenticated user")
         print(f"  {cyan('status'):<15} Inspect platform API connectivity")
@@ -930,6 +1041,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Core
     subparsers.add_parser("init", help="Initialize CLI and workspace", parents=[common])
+    p_uninstall = subparsers.add_parser("uninstall", help="Uninstall the Aravanta CLI", parents=[common])
+    p_uninstall.add_argument("--purge-config", action="store_true", help="Also remove saved configuration and credentials")
     subparsers.add_parser("doctor", help="Connectivity diagnostics", parents=[common])
     p_comp = subparsers.add_parser("completion", help="Generate shell completion scripts", parents=[common])
     p_comp.add_argument("shell", choices=["bash", "zsh", "powershell"], help="Target shell")
@@ -1167,6 +1280,10 @@ def main(argv=None):
         return 0
 
     try:
+        if args.command == "uninstall":
+            cmd_uninstall(args)
+            return 0
+
         cfg = load_config()
         if args.command == "init":
             cmd_init(args, cfg)
