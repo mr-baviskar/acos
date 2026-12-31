@@ -6,9 +6,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives import hashes
 
-# Read SECRET_KEY from env, fallback to empty to avoid error if not set, 
-# but in real life it should be set
-SECRET_KEY = os.getenv("SECRET_KEY", "fallback-secret-key-for-dev")
+SECRET_KEY = os.environ["SECRET_KEY"]
 
 # Derive a 32-byte key from the SECRET_KEY for AES-256-GCM
 hkdf = HKDF(
