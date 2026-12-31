@@ -28,6 +28,14 @@ from app.services.arvvault.models import ArvVaultSecret, ArvVaultKey, ArvKeyAudi
 from app.control_plane.models import JobRecord
 from app.services.arvgate.dependencies import get_current_user, require_roles
 
+
+@pytest.fixture
+def no_compute_provider(monkeypatch):
+    from app.services.arvcompute import router as compute_router
+
+    monkeypatch.setattr(compute_router, "_get_compute_driver_for_user", lambda *args, **kwargs: (None, None))
+
+
 @pytest.fixture(scope="module")
 def mock_user():
     return User(
@@ -60,7 +68,7 @@ def client(mock_user):
 
 
 # ─── 1. ArvCompute Tests ──────────────────────────────────────────
-def test_compute_instance_creation_without_provider(client):
+def test_compute_instance_creation_without_provider(client, no_compute_provider):
     """Creating an instance without cloud credentials must result in AWAITING_PROVIDER_SETUP."""
     res = client.post("/api/v1/compute/instances", json={
         "name": "web-prod-01",
@@ -77,7 +85,7 @@ def test_compute_instance_creation_without_provider(client):
     assert "No compute provider configured" in data["last_error"]
 
 
-def test_compute_actions_blocked_on_unprovisioned(client):
+def test_compute_actions_blocked_on_unprovisioned(client, no_compute_provider):
     """Start, stop, reboot must fail on unprovisioned instances."""
     res = client.post("/api/v1/compute/instances", json={
         "name": "unprov-vm",
@@ -91,7 +99,7 @@ def test_compute_actions_blocked_on_unprovisioned(client):
         assert "unprovisioned instance" in act_res.json()["detail"].lower()
 
 
-def test_compute_connect_blocked_without_public_ip(client):
+def test_compute_connect_blocked_without_public_ip(client, no_compute_provider):
     """Connect endpoint must honestly state connectable=False when no public IP is allocated."""
     res = client.post("/api/v1/compute/instances", json={"name": "no-ip-vm"})
     inst_id = res.json()["id"]
