@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 
 export interface TooltipProps {
   content: React.ReactNode;
-  children: React.ReactElement;
+  children: React.ReactElement<React.HTMLAttributes<HTMLElement> & {
+    ref?: React.Ref<HTMLElement>;
+  }>;
   side?: 'top' | 'bottom' | 'left' | 'right';
   delay?: number;
   className?: string;
@@ -69,26 +71,28 @@ export const Tooltip: React.FC<TooltipProps> = ({
     };
   }, []);
 
-  const childWithRef = React.cloneElement(children, {
-    ref: (node: HTMLElement) => {
-      (triggerRef as React.MutableRefObject<HTMLElement | null>).current = node;
-      const { ref } = children as any;
+  const childWithRef = React.cloneElement<React.HTMLAttributes<HTMLElement> & {
+    ref?: React.Ref<HTMLElement>;
+  }>(children, {
+    ref: (node: HTMLElement | null) => {
+      triggerRef.current = node;
+      const { ref } = children.props;
       if (typeof ref === 'function') ref(node);
       else if (ref) ref.current = node;
     },
-    onMouseEnter: (e: React.MouseEvent) => {
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
       show();
       children.props.onMouseEnter?.(e);
     },
-    onMouseLeave: (e: React.MouseEvent) => {
+    onMouseLeave: (e: React.MouseEvent<HTMLElement>) => {
       hide();
       children.props.onMouseLeave?.(e);
     },
-    onFocus: (e: React.FocusEvent) => {
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
       show();
       children.props.onFocus?.(e);
     },
-    onBlur: (e: React.FocusEvent) => {
+    onBlur: (e: React.FocusEvent<HTMLElement>) => {
       hide();
       children.props.onBlur?.(e);
     },

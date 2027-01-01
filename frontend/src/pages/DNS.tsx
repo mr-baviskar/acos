@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Globe, Plus, Trash2, ArrowLeft, RefreshCw, CheckCircle2, 
   AlertCircle, Search, Layers, Server, Shield
@@ -61,7 +61,7 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
   const [recTtl, setRecTtl] = useState(300);
   const [recPriority, setRecPriority] = useState<number | undefined>(undefined);
 
-  const fetchZones = async () => {
+  const fetchZones = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -72,9 +72,9 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-  const fetchRecords = async (zoneId: string) => {
+  const fetchRecords = useCallback(async (zoneId: string) => {
     setRecordsLoading(true);
     try {
       const data = await apiFetch<ArvDNSRecordItem[]>(`/api/v1/dns/zones/${zoneId}/records`, { token });
@@ -84,11 +84,11 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
     } finally {
       setRecordsLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchZones();
-  }, [token]);
+  }, [fetchZones]);
 
   useEffect(() => {
     if (selectedZone) {
@@ -96,7 +96,7 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
       setPage(1);
       fetchRecords(selectedZone.id);
     }
-  }, [selectedZone]);
+  }, [fetchRecords, selectedZone]);
 
   const handleCreateZone = async (e: React.FormEvent) => {
     e.preventDefault();

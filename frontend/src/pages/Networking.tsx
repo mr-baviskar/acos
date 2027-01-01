@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Network, Plus, Trash2, Shield, Globe, Layers, RefreshCw, 
   CheckCircle2, AlertCircle, Search
@@ -75,7 +75,7 @@ export const Networking: React.FC<NetworkingProps> = ({ token }) => {
   const [fwAction, setFwAction] = useState<'ALLOW' | 'DENY'>('ALLOW');
   const [fwPriority, setFwPriority] = useState<number>(100);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -85,19 +85,19 @@ export const Networking: React.FC<NetworkingProps> = ({ token }) => {
       ]);
       setVpcs(vpcsRes || []);
       setFirewallRules(fwRes || []);
-      if (vpcsRes && vpcsRes.length > 0 && !fwVpcId) {
-        setFwVpcId(vpcsRes[0].id);
+      if (vpcsRes && vpcsRes.length > 0) {
+        setFwVpcId((current) => current || vpcsRes[0].id);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to fetch network configuration');
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchData();
-  }, [token]);
+  }, [fetchData]);
 
   const handleCreateVpc = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -12,7 +12,7 @@ interface EventsProps {
   user?: any;
 }
 
-export const EventsPage: React.FC<EventsProps> = ({ token: _token }) => {
+export const EventsPage: React.FC<EventsProps> = () => {
   const [activeTab, setActiveTab] = useState<'queues' | 'topics' | 'rules'>('queues');
   const [queues, setQueues] = useState<any[]>([]);
   const [topics, setTopics] = useState<any[]>([]);

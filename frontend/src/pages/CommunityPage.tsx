@@ -556,7 +556,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       setPosts(filtered);
       setTotalCount(filtered.length);
       setTotalPages(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
-    } catch (e: any) {
+    } catch {
       let fallbackList = FALLBACK_SEED_POSTS;
       if (category !== 'all') fallbackList = fallbackList.filter(p => p.category === category);
       if (searchTerm.trim()) {

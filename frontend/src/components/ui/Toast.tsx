@@ -1,6 +1,5 @@
 import React, {
   createContext,
-  useContext,
   useState,
   useCallback,
   useRef,
@@ -35,12 +34,6 @@ interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
-
-export const useToast = (): ToastContextValue => {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used within ToastProvider');
-  return ctx;
-};
 
 const variantConfig: Record<ToastVariant, { icon: React.FC<any>; iconClass: string; borderClass: string; bgClass: string }> = {
   success: {
@@ -117,11 +110,12 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({
   }, [clearTimer]);
 
   useEffect(() => {
+    const timers = timersRef.current;
     return () => {
-      timersRef.current.forEach((_, id) => clearTimer(id));
-      timersRef.current.clear();
+      timers.forEach(clearTimeout);
+      timers.clear();
     };
-  }, [clearTimer]);
+  }, []);
 
   const positionClass: Record<string, string> = {
     'top-right': 'top-4 right-4 sm:top-6 sm:right-6',

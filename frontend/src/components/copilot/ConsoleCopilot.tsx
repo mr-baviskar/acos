@@ -265,7 +265,7 @@ const renderMarkdownContent = (
 // ----------------------------------------------------------------------
 // Smart Knowledge Engine Fallback (Zero-failure guarantee)
 // ----------------------------------------------------------------------
-const getLocalAiResponse = (query: string, _tabContext: string = 'dashboard') => {
+const getLocalAiResponse = (query: string) => {
   const q = query.toLowerCase();
 
   if (q.includes('deploy') || q.includes('release') || q.includes('canary')) {
@@ -508,7 +508,7 @@ export const ConsoleCopilot: React.FC<ConsoleCopilotProps> = ({
       setMessages((prev) => [...prev, copilotMessage]);
     } catch {
       // Smart offline / fallback knowledge engine
-      const local = getLocalAiResponse(query, currentTab);
+      const local = getLocalAiResponse(query);
       const fallbackMessage: Message = {
         id: `copilot-fallback-${Date.now()}`,
         sender: 'copilot',

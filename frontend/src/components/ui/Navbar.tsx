@@ -68,43 +68,43 @@ export interface NavbarProps {
 const platformModules = [
   {
     icon: Server,
-    name: 'Compute Engine',
-    desc: 'Scalable VMs, bare metal & GPU nodes across regions',
+    name: 'Compute',
+    desc: 'Browse compute controls and provider setup',
   },
   {
     icon: Boxes,
-    name: 'Managed Kubernetes',
-    desc: 'Self-healing, multi-cluster K8s control plane (1.27–1.30)',
+    name: 'Kubernetes',
+    desc: 'Browse the Kubernetes service area',
   },
   {
     icon: HardDrive,
-    name: 'Object Storage (ArvStore)',
-    desc: 'S3-compatible, ultra-low latency distributed storage',
+    name: 'Object Storage',
+    desc: 'Browse storage controls and documentation',
   },
   {
     icon: Database,
-    name: 'Managed Databases',
-    desc: 'High-availability Postgres, Redis & MySQL clusters',
+    name: 'Databases',
+    desc: 'Browse database service information',
   },
   {
     icon: Zap,
-    name: 'Serverless Functions',
-    desc: 'Sub-millisecond cold start event-driven execution',
+    name: 'Functions',
+    desc: 'Browse function service information',
   },
   {
     icon: Network,
-    name: 'Virtual Private Cloud',
-    desc: 'Isolated software-defined networks & security groups',
+    name: 'Networking',
+    desc: 'Browse networking controls and documentation',
   },
   {
     icon: Shield,
-    name: 'Zero-Trust IAM & KMS',
-    desc: 'Hardware-backed secrets & RFC 6238 TOTP MFA',
+    name: 'Identity & Secrets',
+    desc: 'Browse identity and secrets controls',
   },
   {
     icon: Activity,
-    name: 'SRE Observability',
-    desc: 'Prometheus TSDB, Loki log streams & alert triage',
+    name: 'Observability',
+    desc: 'Browse monitoring and log views',
   },
 ];
 
@@ -256,11 +256,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <Logo size="md" />
               </button>
-
-              <div className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-mono font-medium shadow-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>ap-south-1 • 8ms</span>
-              </div>
 
               <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
                 <Dropdown align="start" side="bottom">
@@ -673,8 +668,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                         { view: 'community' as LandingView, label: 'SRE Engineering Community' },
                         { view: 'contact' as LandingView, label: 'Contact & War-Room' },
                         { view: 'sitemap' as LandingView, label: 'Platform Sitemap' },
-                        { view: 'privacy' as LandingView, label: 'Privacy Policy (DPDPA)' },
-                        { view: 'terms' as LandingView, label: 'Terms of Use & SLAs' },
+                        { view: 'privacy' as LandingView, label: 'Privacy Policy' },
+                        { view: 'terms' as LandingView, label: 'Terms of Use' },
                         { view: 'disclaimer' as LandingView, label: 'Platform Disclaimer' },
                       ].map((item) => (
                         <button

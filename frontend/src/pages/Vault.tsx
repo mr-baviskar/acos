@@ -12,7 +12,7 @@ interface VaultProps {
   user?: any;
 }
 
-export const VaultPage: React.FC<VaultProps> = ({ token: _token }) => {
+export const VaultPage: React.FC<VaultProps> = () => {
   const [activeTab, setActiveTab] = useState<'secrets' | 'keys'>('secrets');
   const [secrets, setSecrets] = useState<any[]>([]);
   const [keys, setKeys] = useState<any[]>([]);

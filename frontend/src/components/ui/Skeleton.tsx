@@ -21,7 +21,6 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     '3xl': 'rounded-3xl',
     'full': 'rounded-full',
   };
-
   return (
     <div
       style={style}
@@ -40,7 +39,6 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     </div>
   );
 };
-
 export interface SkeletonTextProps {
   lines?: number;
   lastLineWidth?: string;
@@ -114,14 +112,4 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
       </div>
     </div>
   );
-};
-
-export const injectShimmerKeyframes = () => {
-  if (typeof document === 'undefined') return;
-  const existing = document.querySelector('style[data-shimmer]');
-  if (existing) return;
-  const style = document.createElement('style');
-  style.setAttribute('data-shimmer', 'true');
-  style.textContent = `@keyframes shimmer { 100% { transform: translateX(100%); } }`;
-  document.head.appendChild(style);
 };

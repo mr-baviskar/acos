@@ -1214,27 +1214,6 @@ export const Billing: React.FC = () => {
     showToast(`Opening Tax Invoice Webcopy for ${inv.id} in new browser tab...`);
   };
 
-  if (fetchError && !account && !estimate) {
-    return (
-      <div className="w-full py-12 px-4 text-center font-mono">
-        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-2xl p-8 space-y-4 shadow-sm">
-          <AlertCircle className="w-12 h-12 text-rose-600 dark:text-rose-400 mx-auto" />
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">Billing Data Unavailable</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            {fetchError}
-          </p>
-          <button
-            onClick={fetchBillingData}
-            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer inline-flex items-center gap-2"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retry Connection</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const vmsCount = Math.max(1, summary?.resource_counts?.vms || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'compute' && i.status === 'OPEN').length || 0);
   const dbsCount = Math.max(1, summary?.resource_counts?.databases || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'database' && i.status === 'OPEN').length || 0);
   const s3Count = Math.max(1, summary?.resource_counts?.storage_buckets || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'storage' && i.status === 'OPEN').length || 0);
@@ -1353,6 +1332,27 @@ export const Billing: React.FC = () => {
     const start = (ledgerPage - 1) * ledgerPageSize;
     return filteredLedger.slice(start, start + ledgerPageSize);
   }, [filteredLedger, ledgerPage, ledgerPageSize]);
+
+  if (fetchError && !account && !estimate) {
+    return (
+      <div className="w-full py-12 px-4 text-center font-mono">
+        <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-2xl p-8 space-y-4 shadow-sm">
+          <AlertCircle className="w-12 h-12 text-rose-600 dark:text-rose-400 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Billing Data Unavailable</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {fetchError}
+          </p>
+          <button
+            onClick={fetchBillingData}
+            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer inline-flex items-center gap-2"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Connection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 sm:space-y-5 text-slate-800 dark:text-slate-100 font-sans pb-10">

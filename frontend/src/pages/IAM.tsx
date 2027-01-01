@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Users, UserPlus, Shield, ShieldCheck, Trash2, RefreshCw, CheckCircle2, 
   AlertCircle, Search, Mail, KeyRound, Copy, Check, Clock
@@ -49,7 +49,7 @@ export const IAM: React.FC<IAMProps> = ({ token, user }) => {
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<'SuperAdmin' | 'Admin' | 'Operator' | 'Developer' | 'Viewer'>('Developer');
 
-  const fetchMembers = async () => {
+  const fetchMembers = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -64,21 +64,21 @@ export const IAM: React.FC<IAMProps> = ({ token, user }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-  const fetchAuditLogs = async () => {
+  const fetchAuditLogs = useCallback(async () => {
     try {
       const data = await apiFetch<any[]>('/api/v1/auth/audit-logs', { token });
       setAuditLogs(Array.isArray(data) ? data : []);
     } catch {
       // Graceful fallback
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchMembers();
     fetchAuditLogs();
-  }, [token]);
+  }, [fetchAuditLogs, fetchMembers]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { Dashboard } from './pages/Dashboard';
@@ -162,6 +162,30 @@ export default function App() {
     }
   });
 
+  const [sessionInvalidatedReason, setSessionInvalidatedReason] = useState<string | null>(null);
+
+  const handleLogout = useCallback((reason?: unknown) => {
+    if (token) {
+      apiFetch('/api/v1/auth/logout', { method: 'POST', token }).catch(() => {});
+    }
+    setToken(null);
+    setUser(null);
+    setIsConsoleMode(false);
+    try {
+      localStorage.removeItem('aravanta_token');
+      localStorage.removeItem('aravanta_user');
+      localStorage.removeItem('aravanta_active_tab');
+      localStorage.setItem('aravanta_is_console_mode', 'false');
+    } catch {}
+    if (typeof reason === 'string' && reason.trim().length > 0) {
+      setSessionInvalidatedReason(reason.trim());
+      setAuthViewState('login');
+    } else {
+      setSessionInvalidatedReason(null);
+      setAuthViewState('landing');
+    }
+  }, [token]);
+
   useEffect(() => {
     try {
       localStorage.setItem('aravanta_is_console_mode', String(isConsoleMode));
@@ -320,7 +344,7 @@ export default function App() {
           });
       }
     } catch {}
-  }, [token]);
+  }, [handleLogout, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -444,8 +468,6 @@ export default function App() {
     setAuthViewState('landing');
   };
 
-  const [sessionInvalidatedReason, setSessionInvalidatedReason] = useState<string | null>(null);
-
   useEffect(() => {
     const handleInvalidation = (e: any) => {
       // ONLY trigger session invalidation logout if the user actually had an active session
@@ -459,29 +481,7 @@ export default function App() {
     };
     window.addEventListener('acos:session-invalidated', handleInvalidation);
     return () => window.removeEventListener('acos:session-invalidated', handleInvalidation);
-  }, [token, isConsoleMode]);
-
-  const handleLogout = (reason?: unknown) => {
-    if (token) {
-      apiFetch('/api/v1/auth/logout', { method: 'POST', token }).catch(() => {});
-    }
-    setToken(null);
-    setUser(null);
-    setIsConsoleMode(false);
-    try {
-      localStorage.removeItem('aravanta_token');
-      localStorage.removeItem('aravanta_user');
-      localStorage.removeItem('aravanta_active_tab');
-      localStorage.setItem('aravanta_is_console_mode', 'false');
-    } catch {}
-    if (typeof reason === 'string' && reason.trim().length > 0) {
-      setSessionInvalidatedReason(reason.trim());
-      setAuthViewState('login');
-    } else {
-      setSessionInvalidatedReason(null);
-      setAuthViewState('landing');
-    }
-  };
+  }, [handleLogout, isConsoleMode, token]);
 
   const shouldShowConsole = Boolean(token && isConsoleMode);
 

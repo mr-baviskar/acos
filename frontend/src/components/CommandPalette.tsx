@@ -40,6 +40,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState(initialQuery);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (isOpen) {
@@ -69,16 +70,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-catalog', 
       label: 'Cloud Services Catalog', 
-      description: 'Comprehensive directory of 20+ enterprise cloud services & architecture', 
+      description: 'Browse the platform service areas and their information',
       icon: LayoutGrid, 
       group: 'Public Pages & Guides', 
       path: 'services',
-      badge: '20+ Services'
     },
     { 
       id: 'lp-feat', 
       label: 'Features & Architecture', 
-      description: 'Distributed edge mesh, auto-scaling, and micro-second networking', 
+      description: 'Review platform capabilities and architecture information',
       icon: Zap, 
       group: 'Public Pages & Guides', 
       path: 'features' 
@@ -86,7 +86,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-pricing', 
       label: 'Pricing & Compute Calculator', 
-      description: 'Predictable billing, ₹399/mo starter tiers, and multi-currency estimator', 
+      description: 'Review available pricing and compute information',
       icon: CreditCard, 
       group: 'Public Pages & Guides', 
       path: 'pricing' 
@@ -98,20 +98,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       icon: Terminal, 
       group: 'Public Pages & Guides', 
       path: 'cli',
-      badge: 'Live Sandbox'
     },
     { 
       id: 'lp-docs', 
       label: 'Developer Documentation', 
-      description: 'REST API endpoints, SDK usage guides, and Terraform provider docs', 
+      description: 'Browse API and developer documentation',
       icon: BookOpen, 
       group: 'Public Pages & Guides', 
       path: 'documentation' 
     },
     { 
       id: 'lp-comm', 
-      label: 'Community Hub & Forums', 
-      description: 'Join discussions with cloud architects, share templates, and ask questions', 
+      label: 'Community',
+      description: 'Visit the Aravanta community page',
       icon: MessageSquare, 
       group: 'Public Pages & Guides', 
       path: 'community' 
@@ -119,7 +118,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-faq', 
       label: 'Frequently Asked Questions', 
-      description: 'Enterprise compliance, billing, data security, and migration FAQs', 
+      description: 'Find answers to common platform questions',
       icon: ShieldCheck, 
       group: 'Public Pages & Guides', 
       path: 'faq' 
@@ -127,7 +126,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-start', 
       label: 'Getting Started Guide', 
-      description: 'From zero to production microservice deployment in under 3 minutes', 
+      description: 'Review the platform getting-started guide',
       icon: Play, 
       group: 'Public Pages & Guides', 
       path: 'getting-started' 
@@ -143,7 +142,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-about', 
       label: 'About Aravanta CloudOS', 
-      description: 'Enterprise cloud vision, global datacenter footprint, and team mission', 
+      description: 'Learn about Aravanta Cloud OS',
       icon: Globe2, 
       group: 'Public Pages & Guides', 
       path: 'about' 
@@ -177,7 +176,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-res', 
       label: 'Architecture Resources', 
-      description: 'Production blueprints, security audit checklists, and reference designs', 
+      description: 'Browse architecture and platform resources',
       icon: HardDrive, 
       group: 'Design System & Primitives', 
       path: 'resources' 
@@ -187,19 +186,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { 
       id: 'lp-login', 
       label: 'Sign In to Cloud Console', 
-      description: 'Access your active workspace, workloads, and real-time dashboard', 
+      description: 'Sign in to access your workspace',
       icon: User, 
       group: 'Quick Actions', 
       path: 'login' 
     },
     { 
       id: 'lp-reg', 
-      label: 'Create Free Account', 
-      description: 'Claim ₹4,000 in monthly compute credits with instant activation', 
+      label: 'Create Account',
+      description: 'Create an account to get started',
       icon: Plus, 
       group: 'Quick Actions', 
       path: 'register',
-      badge: 'Free Tier'
     },
     { 
       id: 'lp-theme', 
@@ -432,6 +430,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     );
   });
 
+  useEffect(() => {
+    if (!isOpen || filteredItems.length === 0) return;
+    optionRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [filteredItems.length, isOpen, selectedIndex]);
+
   const handleSelect = (index: number) => {
     const item = filteredItems[index];
     if (!item) return;
@@ -444,15 +447,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onClose();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target;
+    if (
+      e.key === 'Enter' &&
+      target instanceof Element &&
+      target.closest('button:not([role="option"])')
+    ) {
+      return;
+    }
+
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      e.stopPropagation();
       setSelectedIndex(prev => (prev + 1) % (filteredItems.length || 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      e.stopPropagation();
       setSelectedIndex(prev => (prev - 1 + filteredItems.length) % (filteredItems.length || 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      e.stopPropagation();
       if (filteredItems.length > 0) {
         handleSelect(selectedIndex);
       }
@@ -475,12 +490,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           />
 
           {/* Modal Container */}
-          <motion.div 
+          <motion.div
+            onKeyDownCapture={handleKeyDown}
             initial={{ scale: 0.95, opacity: 0, y: -10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: -10 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
-            className="relative w-full max-w-2xl bg-white dark:bg-[#0b0f17] border border-slate-200 dark:border-brandGold-500/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] z-10 ring-1 ring-black/5 dark:ring-brandGold-500/10"
+            aria-label={isLanding ? 'Public portal search' : 'Cloud console search'}
+            aria-modal="true"
+            className="relative w-full max-w-2xl bg-white dark:bg-[#0b0f17] border border-slate-200 dark:border-brandGold-500/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(82dvh,44rem)] z-10 ring-1 ring-black/5 dark:ring-brandGold-500/10"
+            role="dialog"
           >
             {/* Context Header Badge */}
             <div className="flex items-center justify-between px-4 py-1.5 bg-slate-100/90 dark:bg-[#080b10] border-b border-slate-200 dark:border-slate-800 text-[10px] font-mono font-semibold tracking-wider text-slate-500 dark:text-slate-400">
@@ -498,31 +517,38 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <Search className="w-5 h-5 text-brandGold-600 dark:text-brandGold-400 mr-3 shrink-0" />
               <input
                 ref={inputRef}
+                aria-activedescendant={filteredItems.length > 0 ? `command-option-${filteredItems[selectedIndex]?.id}` : undefined}
+                aria-autocomplete="list"
+                aria-controls="command-results"
+                aria-expanded="true"
+                aria-label={isLanding ? 'Search public pages and guides' : 'Search console'}
+                role="combobox"
                 type="text"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setSelectedIndex(0);
                 }}
-                onKeyDown={handleKeyDown}
                 placeholder={
                   isLanding 
-                    ? "Search documentation, 20+ services catalog, pricing, terminal sandbox, guides..." 
+                    ? "Search services, pricing, CLI, documentation, and guides..."
                     : "Search console services, compute instances, Kubernetes, storage, FinOps, logs..."
                 }
                 className="flex-1 bg-transparent border-none outline-none text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 text-sm sm:text-base font-medium font-sans"
               />
               <button 
                 onClick={onClose}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Close palette"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brandGold-500"
                 title="Close palette"
+                type="button"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Results List */}
-            <div className="flex-1 overflow-y-auto p-2 scrollbar-thin">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-2 scrollbar-thin" id="command-results" role="listbox" aria-label="Search results">
               {filteredItems.length === 0 ? (
                 <div className="px-4 py-12 text-center text-slate-500 font-mono text-xs">
                   No matching services or commands for "{query}"
@@ -544,13 +570,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                           
                           return (
                             <button
+                              aria-selected={isSelected}
                               key={item.id}
-                              className={`w-full flex items-center px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
+                              id={`command-option-${item.id}`}
+                              ref={(element) => { optionRefs.current[globalIndex] = element; }}
+                              role="option"
+                              className={`w-full min-h-[4.25rem] flex items-center px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brandGold-500 ${
                                 isSelected 
-                                  ? 'bg-brandGold-500/10 dark:bg-brandGold-500/20 text-brandGold-950 dark:text-brandGold-100 border border-brandGold-500/40 shadow-xs' 
+                                  ? 'bg-brandGold-500/10 dark:bg-brandGold-500/15 text-brandGold-950 dark:text-brandGold-100 border border-brandGold-500/40 shadow-sm'
                                   : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 border border-transparent'
                               }`}
                               onMouseEnter={() => setSelectedIndex(globalIndex)}
+                              onFocus={() => setSelectedIndex(globalIndex)}
                               onClick={() => handleSelect(globalIndex)}
                             >
                               <div className={`p-2 rounded-xl mr-3 shrink-0 transition-colors ${
@@ -593,8 +624,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </div>
             
             {/* Footer Bar */}
-            <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070a10] flex items-center justify-between text-[11px] font-mono text-slate-500">
-              <div className="flex items-center gap-3">
+            <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#070a10] flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[11px] font-mono text-slate-500 sm:px-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="flex items-center gap-1">
                   <kbd className="bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[10px]">↑</kbd> 
                   <kbd className="bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[10px]">↓</kbd> navigate

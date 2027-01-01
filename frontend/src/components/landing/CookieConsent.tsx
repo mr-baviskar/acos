@@ -26,13 +26,6 @@ const writeBrowserCookie = (prefs: CookiePreferences) => {
   }
 };
 
-// ─── Helper to open preferences from anywhere in the app ───
-export const openCookiePreferences = () => {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('open_cookie_preferences'));
-  }
-};
-
 // ─── Main Cookie Consent Banner & Preferences ───
 export const CookieConsent: React.FC = () => {
   const [visible, setVisible] = useState(false);
@@ -130,16 +123,16 @@ export const CookieConsent: React.FC = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white tracking-tight">
-                        Cookie & Telemetry Preferences
+                        Cookie Preferences
                       </h3>
                     </div>
                     <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                      We use essential cookies to maintain secure sessions and multi-cloud telemetry. Optional cookies help us optimize SRE tooling and service observability.
+                      Your selection is saved in this browser. This panel does not verify whether optional analytics or marketing services are active.
                     </p>
                   </div>
                   <button
                     onClick={rejectOptional}
-                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
                     title="Dismiss optional cookies"
                     aria-label="Dismiss"
                   >
@@ -160,8 +153,8 @@ export const CookieConsent: React.FC = () => {
                       <div className="pt-2 pb-1 border-t border-slate-100 dark:border-slate-800/80 space-y-2 text-xs">
                         {/* Strictly Necessary */}
                         <CookieToggleRow
-                          title="Strictly Necessary"
-                          description="JWT auth tokens, workspace routing, and security rate limits. Cannot be disabled."
+                          title="Essential preference"
+                          description="The cookie preference setting is always enabled."
                           checked={true}
                           disabled
                           badge="Required"
@@ -169,8 +162,8 @@ export const CookieConsent: React.FC = () => {
 
                         {/* Observability & Telemetry */}
                         <CookieToggleRow
-                          title="Observability & Telemetry"
-                          description="ArvWatch telemetry pings, error logging, and latency metrics."
+                          title="Analytics"
+                          description="Save this optional preference in the browser."
                           checked={preferences.analytics}
                           onChange={(checked) => setPreferences(prev => ({ ...prev, analytics: checked }))}
                         />
@@ -178,7 +171,7 @@ export const CookieConsent: React.FC = () => {
                         {/* Experience & Regional Preferences */}
                         <CookieToggleRow
                           title="Console Preferences"
-                          description="Currency preference (INR/USD), dark/light mode, and sidebar layout."
+                          description="Save this optional preference in the browser."
                           checked={preferences.preferences}
                           onChange={(checked) => setPreferences(prev => ({ ...prev, preferences: checked }))}
                         />
@@ -186,7 +179,7 @@ export const CookieConsent: React.FC = () => {
                         {/* Product Updates */}
                         <CookieToggleRow
                           title="Feature Updates & Notices"
-                          description="New service announcements and maintenance notices."
+                          description="Save this optional preference in the browser."
                           checked={preferences.marketing}
                           onChange={(checked) => setPreferences(prev => ({ ...prev, marketing: checked }))}
                         />
@@ -203,7 +196,7 @@ export const CookieConsent: React.FC = () => {
                       onClick={() => setShowPrivacyModal(true)}
                       className="text-brandGold-600 dark:text-brandGold-400 hover:underline font-medium cursor-pointer flex items-center gap-1"
                     >
-                      Privacy & SOC 2 Policy <ExternalLink className="w-3 h-3" />
+                      Cookie storage details <ExternalLink className="w-3 h-3" />
                     </button>
                     <button
                       type="button"
@@ -222,13 +215,13 @@ export const CookieConsent: React.FC = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={acceptAll}
-                      className="py-2 px-3 bg-brandGold-500 hover:bg-brandGold-400 text-slate-950 font-black text-xs rounded-xl transition-all shadow-sm hover:shadow-brandGold-500/20 text-center cursor-pointer"
+                      className="min-h-11 px-3 bg-brandGold-500 hover:bg-brandGold-400 text-slate-950 font-black text-xs rounded-xl transition-all shadow-sm hover:shadow-brandGold-500/20 text-center cursor-pointer"
                     >
                       Accept All
                     </button>
                     <button
                       onClick={showDetails ? saveCustom : rejectOptional}
-                      className="py-2 px-3 bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-200 dark:border-slate-800 transition-colors text-center cursor-pointer"
+                      className="min-h-11 px-3 bg-slate-100 dark:bg-slate-900/80 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl border border-slate-200 dark:border-slate-800 transition-colors text-center cursor-pointer"
                     >
                       {showDetails ? 'Save Selected' : 'Essential Only'}
                     </button>
@@ -240,7 +233,7 @@ export const CookieConsent: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Embedded Privacy & SOC 2 Modal */}
+      {/* Cookie preference details */}
       <PrivacyPolicyModal open={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} />
     </>
   );
@@ -344,13 +337,13 @@ export const PrivacyPolicyModal: React.FC<{ open: boolean; onClose: () => void }
               </div>
               <div className="flex-1 min-w-0">
                 <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                  Aravanta CloudOS Privacy & Cookie Architecture
+                  Cookie preference storage
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">SOC 2 Type II Certified • GDPR & DPDP Compliant</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Information about this browser preference panel</p>
               </div>
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -360,52 +353,31 @@ export const PrivacyPolicyModal: React.FC<{ open: boolean; onClose: () => void }
             {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed space-y-4 font-sans">
               <section>
-                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">1. Architectural Data Governance</h4>
+                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">What this panel stores</h4>
                 <p>
-                  Aravanta CloudOS processes control-plane telemetry, IAM identity tokens, and infrastructure state across enterprise clusters. Data stored in your workspace remains strictly under customer sovereignty with encryption at rest (AES-256) and TLS 1.3 in transit.
+                  Your choices are saved in this browser using local storage and a first-party cookie. The essential preference is always enabled.
                 </p>
               </section>
-
               <section>
-                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">2. First-Party Cookies & Local Storage</h4>
-                <p>We maintain three explicit categories of browser storage:</p>
-                <div className="mt-2 space-y-1.5 font-mono text-[11px]">
-                  <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                    <strong className="text-brandGold-600 dark:text-brandGold-400">Strictly Necessary:</strong> aravanta_token, aravanta_user, CSRF tokens. Required for cryptographic session verification and multi-cloud API routing.
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                    <strong className="text-blue-600 dark:text-blue-400">Telemetry & Analytics:</strong> ArvWatch sub-second latency profiling, Prometheus metrics caching, and aggregate error reporting.
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                    <strong className="text-emerald-600 dark:text-emerald-400">Preferences:</strong> Active workspace ID, currency selection (INR ₹ / USD $), and user interface theme state.
-                  </div>
-                </div>
-              </section>
-
-              <section>
-                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">3. Zero Third-Party Tracker Guarantee</h4>
+                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">Optional preferences</h4>
                 <p>
-                  Aravanta CloudOS does not sell customer information or allow third-party behavioral ad trackers inside the enterprise console. Telemetry is used strictly for platform reliability and FinOps cost analytics.
+                  Optional selections are stored as preferences. This panel does not report whether an analytics or marketing service is active.
                 </p>
               </section>
-
               <section>
-                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">4. Retention & Deletion Rights</h4>
+                <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">Change or remove your choice</h4>
                 <p>
-                  You may clear your cookie state at any time via your browser or the Cookie Settings button in the footer. To request complete IAM data erasure, contact our compliance officer at{' '}
-                  <a href="mailto:privacy@aravanta.cloud" className="text-brandGold-500 hover:underline font-bold">
-                    privacy@aravanta.cloud
-                  </a>.
+                  Use the controls in this panel to update your selection. You can also clear the related browser storage through your browser settings.
                 </p>
               </section>
             </div>
 
             {/* Footer */}
             <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
-              <span className="text-[11px] text-slate-400">Data Center: ap-south-1 Mumbai</span>
+              <span className="text-[11px] text-slate-400">Saved in this browser</span>
               <button
                 onClick={onClose}
-                className="px-4 py-1.5 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className="min-h-11 px-4 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 Close
               </button>

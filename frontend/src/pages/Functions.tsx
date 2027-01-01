@@ -12,7 +12,7 @@ interface FunctionsProps {
   user?: any;
 }
 
-export const FunctionsPage: React.FC<FunctionsProps> = ({ token: _token }) => {
+export const FunctionsPage: React.FC<FunctionsProps> = () => {
   const [functions, setFunctions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDeployModal, setShowDeployModal] = useState(false);

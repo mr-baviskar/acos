@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   User, 
   Lock, 
@@ -153,10 +153,10 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedAccountId, setCopiedAccountId] = useState(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
-  };
+  }, []);
 
   const accountId = user?.account_id || user?.id || '';
 
@@ -169,7 +169,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
   };
 
   // Check pending role change request status on load
-  const fetchRoleRequestStatus = async () => {
+  const fetchRoleRequestStatus = useCallback(async () => {
     try {
       const data = await apiFetch<any>('/api/v1/auth/role-request/status', {
         token: localStorage.getItem('aravanta_token')
@@ -182,7 +182,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     } catch {
       // Ignore network errors on optional check
     }
-  };
+  }, []);
 
   const fetchWorkspaceMembers = async () => {
     setMembersLoading(true);
@@ -197,7 +197,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     }
   };
 
-  const fetchRoleRequests = async () => {
+  const fetchRoleRequests = useCallback(async () => {
     if (user?.role !== 'SuperAdmin') {
       setRoleRequests([]);
       return;
@@ -214,7 +214,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
     } finally {
       setRoleRequestsLoading(false);
     }
-  };
+  }, [showToast, user?.role]);
 
   useEffect(() => {
     if (user?.is_mfa_enabled !== undefined) {
@@ -278,7 +278,7 @@ export const Profile: React.FC<ProfileProps> = ({ user, onUpdateUser, onNavigate
       if (user?.role === 'SuperAdmin') fetchRoleRequests();
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [user?.role]);
+  }, [fetchRoleRequestStatus, fetchRoleRequests, user?.role]);
 
   // Handle Avatar File Upload
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

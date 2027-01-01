@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   KeyRound, 
   Plus, 
@@ -75,7 +75,7 @@ export const CloudAPIPage: React.FC<CloudAPIPageProps> = ({ token }) => {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const fetchKeys = async () => {
+  const fetchKeys = useCallback(async () => {
     setLoading(true);
     try {
       const data = await apiFetch<ApiKeyItem[]>('/api/v1/auth/api-keys', { token });
@@ -87,11 +87,11 @@ export const CloudAPIPage: React.FC<CloudAPIPageProps> = ({ token }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchKeys();
-  }, [token]);
+  }, [fetchKeys]);
 
   const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();

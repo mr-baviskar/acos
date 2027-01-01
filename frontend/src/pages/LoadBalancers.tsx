@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Radio, Plus, Trash2, Globe, RefreshCw, CheckCircle2, 
   AlertCircle, Search, Layers, Activity
@@ -50,7 +50,7 @@ export const LoadBalancers: React.FC<LoadBalancersProps> = ({ token }) => {
   const [lbTargetPort, setLbTargetPort] = useState(8080);
   const [lbHealthCheckPath, setLbHealthCheckPath] = useState('/health');
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -60,19 +60,19 @@ export const LoadBalancers: React.FC<LoadBalancersProps> = ({ token }) => {
       ]);
       setLoadBalancers(lbsRes || []);
       setVpcs(vpcsRes || []);
-      if (vpcsRes && vpcsRes.length > 0 && !lbVpcId) {
-        setLbVpcId(vpcsRes[0].id);
+      if (vpcsRes && vpcsRes.length > 0) {
+        setLbVpcId((current) => current || vpcsRes[0].id);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to load load balancers');
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchData();
-  }, [token]);
+  }, [fetchData]);
 
   const handleCreateLoadBalancer = async (e: React.FormEvent) => {
     e.preventDefault();

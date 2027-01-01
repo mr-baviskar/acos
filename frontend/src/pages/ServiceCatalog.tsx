@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Server, 
   Boxes, 
@@ -61,7 +61,7 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
   const [inventoryCounts, setInventoryCounts] = useState<Record<string, number>>({});
 
   // Fetch live resource inventory to display actual active counts dynamically
-  const fetchInventory = async () => {
+  const fetchInventory = useCallback(async () => {
     // Only attempt live inventory fetch if an authenticated session token exists
     if (!token) {
       setInventoryCounts({});
@@ -84,7 +84,7 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
       // Graceful fallback to static catalog
       setInventoryCounts({});
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     if (token) {
@@ -92,7 +92,7 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
     } else {
       setInventoryCounts({});
     }
-  }, [token]);
+  }, [fetchInventory, token]);
 
   const allServices: CatalogServiceItem[] = [
     // 1. Compute & Containers
@@ -417,8 +417,7 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
     'Developer Tools & Integration'
   ];
 
-  const filteredServices = useMemo(() => {
-    return allServices.filter(svc => {
+  const filteredServices = allServices.filter(svc => {
       const matchCat = selectedCategory === 'All' || svc.category === selectedCategory;
       const matchSearch = search.trim() === '' || 
         svc.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -426,8 +425,7 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
         svc.description.toLowerCase().includes(search.toLowerCase()) ||
         svc.capabilities.some(c => c.toLowerCase().includes(search.toLowerCase()));
       return matchCat && matchSearch;
-    });
-  }, [allServices, selectedCategory, search]);
+  });
 
   const handleOpenService = (service: CatalogServiceItem) => {
     recordServiceAccess(service.route);
