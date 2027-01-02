@@ -299,123 +299,6 @@ const emptyStats: CommunityStats = {
   engineers_count: '12,400+',
 };
 
-const FALLBACK_SEED_POSTS: CommunityPost[] = [
-  {
-    id: "post-patroni-001",
-    user_id: "usr-yash-admin-001",
-    author: {
-      name: "Yash Baviskar",
-      role: "SuperAdmin",
-      email: "yashbaviskar67@gmail.com",
-    },
-    title: "Automating Multi-Cloud Failover with Patroni & BGP Anycast",
-    content: "In our production deployment across AWS us-east-1 and GCP europe-west1, we achieved sub-8s failover for our primary PostgreSQL clusters using Patroni + Raft consensus.\n\nKey architectural pillars:\n1. Dedicated synchronous standby in cross-cloud zone\n2. eBPF connection tracker for instant TCP RST on dead node\n3. Zero data loss (RPO = 0) with synchronous replication\n\nFull runbook and configuration manifests attached. What latency thresholds are other platform teams seeing?",
-    category: "architecture",
-    tags: ["patroni", "postgres", "multicloud", "high-availability"],
-    like_count: 48,
-    comment_count: 14,
-    view_count: 1240,
-    is_pinned: true,
-    has_liked: false,
-    created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
-  },
-  {
-    id: "post-release-2-4",
-    user_id: "usr-team-002",
-    author: {
-      name: "Platform Engineering Team",
-      role: "Admin",
-      email: "team@aravanta.com",
-    },
-    title: "Aravanta Cloud OS v2.4 Release Notes — eBPF Telemetry & Agent Layer",
-    content: "We are thrilled to announce Aravanta Cloud OS v2.4!\n\nHighlights:\n• Real-time kernel tracing via eBPF with zero agent overhead\n• AI Copilot assistant layer with multi-intent RAG dispatcher\n• Automatic incident root cause analysis (RCA)\n• Multi-cloud inventory synchronizer across AWS, GCP, Azure and bare metal\n\nCheck out the documentation or test it directly in your workspace console!",
-    category: "announcements",
-    tags: ["release-notes", "ebpf", "ai-agent", "v2.4"],
-    like_count: 89,
-    comment_count: 28,
-    view_count: 2850,
-    is_pinned: true,
-    has_liked: false,
-    created_at: new Date(Date.now() - 1 * 86400000).toISOString(),
-  },
-  {
-    id: "post-k8s-latency-003",
-    user_id: "usr-dev-003",
-    author: {
-      name: "Vikram Mehta",
-      role: "Site Reliability Eng",
-      email: "vikram@cloudinfra.io",
-    },
-    title: "Troubleshooting sub-millisecond p99 latency spikes on K8s Ingress",
-    content: "We recently diagnosed random 120ms p99 spikes on our Kubernetes ingress controllers under 80,000 req/sec load.\n\nRoot cause was Linux conntrack table exhaustion causing dropped SYN packets before socket accept. Increasing nf_conntrack_max and tuning somaxconn / tcp_max_syn_backlog completely resolved the issue.\n\nSharing our Sysctl DaemonSet configuration for anyone hitting similar limits.",
-    category: "troubleshooting",
-    tags: ["kubernetes", "networking", "latency", "sysctl"],
-    like_count: 36,
-    comment_count: 9,
-    view_count: 910,
-    is_pinned: false,
-    has_liked: false,
-    created_at: new Date(Date.now() - 14 * 3600000).toISOString(),
-  },
-  {
-    id: "post-wireguard-mesh-004",
-    user_id: "usr-dev-004",
-    author: {
-      name: "Ananya Sharma",
-      role: "Principal Architect",
-      email: "ananya@fintech.internal",
-    },
-    title: "Zero-Trust WireGuard Mesh Over Bare-Metal Multi-Region Nodes",
-    content: "Connecting 4 bare-metal datacenters with AWS VPCs using automated WireGuard mesh peering. Key takeaways:\n• Kernel-level encryption with 98.4% line-rate throughput on 10Gbps NICs\n• Ephemeral peer key rotation via Aravanta IAM tokens\n• BGP dynamic route advertisement using FRRouting (FRR)\n\nBenchmark charts and Ansible playbooks included in this discussion.",
-    category: "architecture",
-    tags: ["wireguard", "zerotrust", "baremetal", "networking"],
-    like_count: 62,
-    comment_count: 19,
-    view_count: 1480,
-    is_pinned: false,
-    has_liked: false,
-    created_at: new Date(Date.now() - 28 * 3600000).toISOString(),
-  },
-  {
-    id: "post-finops-saving-005",
-    user_id: "usr-dev-005",
-    author: {
-      name: "Devendra Rao",
-      role: "FinOps Lead",
-      email: "devendra@finops-cloud.io",
-    },
-    title: "FinOps Case Study: 42% Cloud Cost Reduction via Autonomous VM Right-Sizing",
-    content: "How we migrated our microservices fleet to Aravanta Cloud OS per-second billing with automated memory trimming:\n• Replaced static 8-core instances with burstable ARM shapes\n• Eliminated idle dev/staging clusters outside business hours\n• Real-time INR (₹) and GST tax invoices directly integrated with our ERP\n\nDetailed breakdown of cost allocation tags and savings curves.",
-    category: "showcase",
-    tags: ["finops", "cost-optimization", "gst-billing", "arm64"],
-    like_count: 75,
-    comment_count: 23,
-    view_count: 1920,
-    is_pinned: false,
-    has_liked: false,
-    created_at: new Date(Date.now() - 48 * 3600000).toISOString(),
-  },
-  {
-    id: "post-clickhouse-checklist-006",
-    user_id: "usr-dev-006",
-    author: {
-      name: "Rohan Deshmukh",
-      role: "Data Platform Lead",
-      email: "rohan@datamesh.co",
-    },
-    title: "Production Readiness Checklist for Self-Hosted ClickHouse on Sovereign Cloud",
-    content: "Running high-throughput analytical queries on 40TB+ log datasets without vendor lock-in. Storage tiering recommendations:\n• NVMe cache for hot partitions (< 7 days)\n• S3-compatible object storage tier for cold historical telemetry\n• Zookeeper vs ClickHouse Keeper consensus trade-offs.",
-    category: "general",
-    tags: ["clickhouse", "analytics", "storage", "telemetry"],
-    like_count: 41,
-    comment_count: 11,
-    view_count: 870,
-    is_pinned: false,
-    has_liked: false,
-    created_at: new Date(Date.now() - 72 * 3600000).toISOString(),
-  }
-];
-
 export const CommunityPage: React.FC<CommunityPageProps> = ({
   onNavigate,
   onGoToLogin,
@@ -514,14 +397,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       );
       const list = Array.isArray(res) ? res : (res?.posts || []);
       const currentUserId = currentUser?.id;
-      let adapted = list.map(p => adaptPostFromApi(p, currentUserId));
-
-      // If database has very few posts and no search filter is active, merge rich fallback seed discussions
-      if (adapted.length < 3 && !searchTerm.trim() && category === 'all') {
-        const existingIds = new Set(adapted.map(p => p.id));
-        const missingFallbacks = FALLBACK_SEED_POSTS.filter(fp => !existingIds.has(fp.id));
-        adapted = [...adapted, ...missingFallbacks];
-      }
+      const adapted = list.map(p => adaptPostFromApi(p, currentUserId));
 
       // Filter client-side
       let filtered = adapted;
@@ -557,18 +433,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       setTotalCount(filtered.length);
       setTotalPages(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
     } catch {
-      let fallbackList = FALLBACK_SEED_POSTS;
-      if (category !== 'all') fallbackList = fallbackList.filter(p => p.category === category);
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        fallbackList = fallbackList.filter(p =>
-          p.title.toLowerCase().includes(q) ||
-          p.content.toLowerCase().includes(q) ||
-          (p.tags && p.tags.some(t => t.toLowerCase().includes(q)))
-        );
-      }
-      setPosts(fallbackList);
-      setTotalCount(fallbackList.length);
+      setPosts([]);
+      setTotalCount(0);
       setTotalPages(1);
     } finally {
       setLoading(false);

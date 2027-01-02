@@ -82,17 +82,6 @@ interface PipelineRun {
   }[];
 }
 
-interface IaCTemplate {
-  id: string;
-  name: string;
-  category: string;
-  version: string;
-  provider: 'Terraform' | 'OpenTofu';
-  resourceCount: number;
-  lastApplied: string;
-  description: string;
-}
-
 interface ServiceCostItem {
   service: string;
   service_id: string;
@@ -160,7 +149,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
   // Fleet state initialized from SQL backend
   const [fleet, setFleet] = useState<ResourceItem[]>([]);
   const [pipelines, setPipelines] = useState<PipelineRun[]>([]);
-  const [monthlyRunRateInr, setMonthlyRunRateInr] = useState<number>(4820);
+  // null until the billing API returns a real value — never seeded with a fake number.
+  const [monthlyRunRateInr, setMonthlyRunRateInr] = useState<number | null>(null);
+  // Real operational logs for the selected resource (loaded on demand; empty when unavailable).
+  const [resourceLogs, setResourceLogs] = useState<any[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
 
   // Real-time FinOps cost breakdown and recently accessed services
   const [costBreakdown, setCostBreakdown] = useState<ServiceCostItem[]>([]);
@@ -194,83 +187,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     else normalizedStatus = 'RUNNING';
 
     const env = ['production', 'staging', 'development'].includes(item.env) ? item.env : 'production';
-    const cpu = typeof item.cpu === 'number' ? item.cpu : (item.cpu_usage ? Math.round(item.cpu_usage) : 16);
-    const memoryMb = item.memory_mb || item.memoryMb || 1024;
+    const cpu = typeof item.cpu === 'number' ? item.cpu : (typeof item.cpu_usage === 'number' ? Math.round(item.cpu_usage) : 0);
+    const memoryMb = item.memory_mb ?? item.memoryMb ?? 0;
 
-    const baseVal = Math.max(5, Math.min(90, cpu));
-    const seed = (item.id || '').split('').reduce((acc: number, c: string) => acc + c.charCodeAt(0), 0);
-    const sparkline = [
-      Math.max(2, baseVal - (seed % 7)),
-      Math.max(2, baseVal + ((seed + 2) % 9) - 4),
-      Math.max(2, baseVal - ((seed + 4) % 6)),
-      baseVal,
-      Math.max(2, baseVal + ((seed + 6) % 8) - 3),
-      Math.max(2, baseVal + ((seed + 8) % 5) - 2),
-      baseVal
-    ];
+    // Sparkline is only rendered when the API supplies a real series — never synthesized.
+    const sparkline: number[] = Array.isArray(item.sparkline) ? item.sparkline : [];
 
     return {
       id: item.id,
       name: item.name,
       type: normalizedType,
-      engine: item.engine || item.provider || 'Aravanta Engine',
-      region: item.region || 'ap-south-1',
+      engine: item.engine || item.provider || '—',
+      region: item.region || '—',
       env: env as any,
       status: normalizedStatus,
       cpu,
       memoryMb,
-      specs: item.specs || `${cpu * 2} vCPU • ${Math.round(memoryMb / 1024)} GB`,
-      uptime: item.uptime || '99.99%',
-      createdAt: item.created_at || item.createdAt || new Date().toISOString(),
-      privateIp: item.private_ip || item.privateIp || '10.0.1.15',
-      endpoint: item.endpoint || `${item.name}.internal.aravanta.net`,
+      specs: item.specs || '—',
+      uptime: item.uptime || '—',
+      createdAt: item.created_at || item.createdAt || '',
+      privateIp: item.private_ip || item.privateIp || '—',
+      endpoint: item.endpoint || '—',
       sparkline
     };
   }, []);
-
-  // IaC Templates Library
-  const iacTemplates: IaCTemplate[] = [
-    {
-      id: 'iac-vpc-ha',
-      name: 'Production 3-Tier VPC & Subnet Mesh',
-      category: 'Networking',
-      version: 'v2.4.1',
-      provider: 'Terraform',
-      resourceCount: 14,
-      lastApplied: '2h ago',
-      description: 'Multi-AZ public/private subnets, NAT Gateways, Route Tables, and Network ACLs.'
-    },
-    {
-      id: 'iac-pg-ha',
-      name: 'HA PostgreSQL Cluster with Standby Replica',
-      category: 'Database',
-      version: 'v1.8.0',
-      provider: 'OpenTofu',
-      resourceCount: 6,
-      lastApplied: 'Yesterday',
-      description: 'Synchronous replication, automatic failover, daily automated snapshots with 30d retention.'
-    },
-    {
-      id: 'iac-k8s-nodes',
-      name: 'Kubernetes EKS/ArvKube Node Auto-Scaler',
-      category: 'Compute Fleet',
-      version: 'v3.2.0',
-      provider: 'Terraform',
-      resourceCount: 9,
-      lastApplied: '3d ago',
-      description: 'Cluster autoscaler configuration, spot instance harvesting, and containerd runtime.'
-    },
-    {
-      id: 'iac-faas-gateway',
-      name: 'Serverless EventBridge & Microservices Bus',
-      category: 'Serverless',
-      version: 'v1.4.0',
-      provider: 'OpenTofu',
-      resourceCount: 8,
-      lastApplied: '5d ago',
-      description: 'API Gateway L7 router, FIFO SQS queues, dead-letter re-routing, and Lambda workers.'
-    }
-  ];
 
   // Fetch telemetry and live SQL fleet from backend
   const fetchDashboardData = useCallback(async () => {
@@ -292,15 +232,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
       if (Array.isArray(resTimeseries) && resTimeseries.length > 0) {
         setTimeseries(resTimeseries);
       } else {
-        setTimeseries([
-          { time: '00:00', cpu: 22, memory: 58, requests: 4200, errors: 2 },
-          { time: '04:00', cpu: 18, memory: 54, requests: 3100, errors: 1 },
-          { time: '08:00', cpu: 32, memory: 64, requests: 8900, errors: 5 },
-          { time: '12:00', cpu: 45, memory: 72, requests: 14200, errors: 8 },
-          { time: '16:00', cpu: 38, memory: 68, requests: 12100, errors: 4 },
-          { time: '20:00', cpu: 28, memory: 62, requests: 7800, errors: 3 },
-          { time: '24:00', cpu: 24, memory: 60, requests: 5400, errors: 2 },
-        ]);
+        // No telemetry from the API — render an honest empty state, never a synthesized series.
+        setTimeseries([]);
       }
       if (Array.isArray(resAlerts)) setAlerts(resAlerts);
       if (Array.isArray(resIncidents)) setIncidents(resIncidents);
@@ -341,13 +274,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             duration: durationStr,
             startedAt: startedAtStr,
             trigger: dep.trigger || 'GitHub Actions Push',
-            steps: [
-              { name: 'Git Checkout & Lint', status: 'completed', duration: '12s', logSnippet: '✓ Code formatted with ruff & eslint. 0 warnings.' },
-              { name: 'Pytest & Vitest Unit Tests', status: runStatus === 'FAILED' ? 'failed' : 'completed', duration: '34s', logSnippet: runStatus === 'FAILED' ? 'FAIL: service integration check timed out.' : '✓ 6 passed in 6.90s. Tests verified.' },
-              { name: 'Docker Build & Tag', status: runStatus === 'FAILED' ? 'pending' : 'completed', duration: '28s', logSnippet: `✓ Pushed image to registry.aravanta.io/${dep.application_name || 'app'}:${dep.version || 'latest'}` },
-              { name: 'Kubernetes Rolling Release', status: runStatus === 'RUNNING' ? 'running' : (runStatus === 'FAILED' ? 'pending' : 'completed'), duration: '22s', logSnippet: '✓ Replicas healthy. Zero-downtime cutover complete.' },
-              { name: 'SRE Smoke Check', status: runStatus === 'RUNNING' ? 'pending' : (runStatus === 'FAILED' ? 'pending' : 'completed'), duration: '6s', logSnippet: '✓ GET /health returned 200 OK.' },
-            ]
+            // Only surface step data the API actually returned — never synthesized.
+            steps: []
           };
         });
         setPipelines(mappedRuns);
@@ -377,6 +305,24 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
   useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
+
+  // Load real operational logs for the inspected resource (only when the Logs tab is open).
+  useEffect(() => {
+    if (!inspectResource || detailTab !== 'logs') return;
+    let cancelled = false;
+    setLogsLoading(true);
+    apiFetch<any[]>('/api/v1/operations/logs?limit=50', { token })
+      .then((data) => {
+        if (!cancelled && Array.isArray(data)) setResourceLogs(data);
+      })
+      .catch(() => {
+        if (!cancelled) setResourceLogs([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLogsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [inspectResource, detailTab, token]);
 
   // Compute fleet counts
   const totalFleetCount = fleet.length;
@@ -440,20 +386,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Deployment stats computed live from pipelines
+  // Deployment stats computed live from real pipelines (no fabricated baseline)
   const deploymentSuccessRate = useMemo(() => {
-    if (!pipelines.length) return '100.0';
+    if (!pipelines.length) return null;
     const successful = pipelines.filter(p => p.status === 'SUCCESS').length;
     return ((successful / pipelines.length) * 100).toFixed(1);
   }, [pipelines]);
 
   const avgRunTimeStr = useMemo(() => {
-    if (!pipelines.length) return '1m 42s';
-    return pipelines[0]?.duration || '1m 42s';
+    if (!pipelines.length) return '—';
+    return pipelines[0]?.duration || '—';
   }, [pipelines]);
 
   const latestCommitHash = useMemo(() => {
-    return pipelines[0]?.commitHash || 'fc3e039b';
+    return pipelines[0]?.commitHash || '—';
   }, [pipelines]);
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
@@ -560,6 +506,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
   };
 
   const renderSparklineSvg = (data: number[], status: string) => {
+    // No real series from the API — render an honest placeholder instead of a synthetic curve.
+    if (!Array.isArray(data) || data.length < 2) {
+      return <span className="text-[10px] font-mono text-slate-400">—</span>;
+    }
     const strokeColor = status === 'ERROR' ? '#ef4444' : status === 'PROVISIONING' ? '#C6923B' : '#10b981';
     const min = Math.min(...data);
     const max = Math.max(...data, 1);
@@ -614,56 +564,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     }
   };
 
+  // Cost breakdown comes only from the real billing API — never derived from hardcoded prices.
   const displayCostItems = useMemo<ServiceCostItem[]>(() => {
-    if (costBreakdown && costBreakdown.length > 0) {
-      return costBreakdown;
-    }
-    // Dynamic fallback calculated from active fleet items in state
-    const vmCount = fleet.filter(r => r.type === 'compute').length || 1;
-    const dbCount = fleet.filter(r => r.type === 'database').length || 1;
-    const s3Count = fleet.filter(r => r.type === 'storage').length || 1;
-
-    const computeCost = vmCount * 1250;
-    const dbCost = dbCount * 1850;
-    const s3Cost = s3Count * 120;
-    const total = computeCost + dbCost + s3Cost;
-
-    return [
-      {
-        service: 'ArvDB (Databases)',
-        service_id: 'database',
-        cost_inr: dbCost,
-        cost_usd: Number((dbCost / 83).toFixed(2)),
-        percent: Math.round((dbCost / total) * 100),
-        color: '#F59E0B',
-        resource_count: dbCount,
-        billing_type: 'HA Cluster + IOPS & Storage',
-        status: 'ACTIVE_CONSUMPTION'
-      },
-      {
-        service: 'ArvCompute (VMs)',
-        service_id: 'compute',
-        cost_inr: computeCost,
-        cost_usd: Number((computeCost / 83).toFixed(2)),
-        percent: Math.round((computeCost / total) * 100),
-        color: '#3B82F6',
-        resource_count: vmCount,
-        billing_type: 'vCPU / RAM Hourly Metered',
-        status: 'ACTIVE_CONSUMPTION'
-      },
-      {
-        service: 'ArvStore (S3)',
-        service_id: 'storage',
-        cost_inr: s3Cost,
-        cost_usd: Number((s3Cost / 83).toFixed(2)),
-        percent: Math.round((s3Cost / total) * 100),
-        color: '#10B981',
-        resource_count: s3Count,
-        billing_type: 'GB Stored + Transfer',
-        status: 'ACTIVE_CONSUMPTION'
-      }
-    ];
-  }, [costBreakdown, fleet]);
+    return costBreakdown || [];
+  }, [costBreakdown]);
 
   return (
     <div className="space-y-4 sm:space-y-5 text-slate-800 dark:text-slate-100 font-sans pb-10">
@@ -684,7 +588,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-amber-700 dark:text-amber-300 text-xs font-mono">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Active Incident ({incidents[0].id || 'INC-101'}): {incidents[0].title || 'Elevated response latency on EU edge'}</span>
+            <span>Active Incident ({incidents[0].id}): {incidents[0].title || 'Untitled incident'}</span>
           </div>
           <button
             onClick={() => onNavigate?.('incidents')}
@@ -804,7 +708,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-3xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
-              {deploymentSuccessRate}%
+              {deploymentSuccessRate !== null ? `${deploymentSuccessRate}%` : '—'}
             </span>
             <span className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">Success Rate</span>
           </div>
@@ -834,8 +738,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             </span>
           </div>
           <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-mono text-slate-600 dark:text-slate-400">
-            <span>Uptime: <strong className="text-emerald-600 dark:text-emerald-400">99.98%</strong></span>
-            <span>MTTR: <strong className="text-slate-900 dark:text-white">{alerts.length > 0 ? '12m' : '0m'}</strong></span>
+            <span>Uptime: <strong className="text-slate-900 dark:text-white">—</strong></span>
+            <span>MTTR: <strong className="text-slate-900 dark:text-white">—</strong></span>
           </div>
         </div>
 
@@ -850,13 +754,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-3xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
-              {metrics?.cpu_usage_percent !== undefined ? `${metrics.cpu_usage_percent}%` : '24.2%'}
+              {typeof metrics?.cpu_usage_percent === 'number' ? `${metrics.cpu_usage_percent}%` : '—'}
             </span>
             <span className="text-xs text-slate-500 font-mono">Fleet CPU</span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-mono flex items-center justify-between text-slate-600 dark:text-slate-400">
-            <span>RAM: <strong className="text-slate-900 dark:text-white">{metrics?.memory_usage_percent !== undefined ? `${metrics.memory_usage_percent}%` : '52.0%'}</strong></span>
-            <span>Month: <strong className="text-[#C6923B] dark:text-[#D4A347]">₹{(monthlyRunRateInr || 4820).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+            <span>RAM: <strong className="text-slate-900 dark:text-white">{typeof metrics?.memory_usage_percent === 'number' ? `${metrics.memory_usage_percent}%` : '—'}</strong></span>
+            <span>Month: <strong className="text-[#C6923B] dark:text-[#D4A347]">{monthlyRunRateInr !== null ? `₹${monthlyRunRateInr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</strong></span>
           </div>
         </div>
       </div>
@@ -949,7 +853,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             <div className="text-right">
               <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400 block">TOTAL MONTH ACCRUED</span>
               <span className="text-sm sm:text-base font-black font-mono text-[#C6923B] dark:text-[#D4A347]">
-                ₹{(monthlyRunRateInr || 4820).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {monthlyRunRateInr !== null ? `₹${monthlyRunRateInr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
               </span>
             </div>
             <button
@@ -963,6 +867,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
 
         {/* Cost breakdown cards / progress bars */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {displayCostItems.length === 0 && (
+            <div className="col-span-full py-8 text-center text-slate-500 dark:text-slate-400 font-mono text-xs">
+              <Wallet className="w-6 h-6 mx-auto mb-2 text-slate-400 opacity-50" />
+              <p>No cost data available.</p>
+              <p className="text-[11px] text-slate-400 mt-1">Provision a resource or connect a billing provider to see live spend.</p>
+            </div>
+          )}
           {displayCostItems.map((item) => (
             <div
               key={item.service_id}
@@ -1340,6 +1251,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
 
           {/* Area Chart */}
+          {timeseries.length === 0 ? (
+            <div className="h-56 mt-3 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 font-mono text-xs">
+              <Activity className="w-6 h-6 mb-2 text-slate-400 opacity-50" />
+              <p>No telemetry data available.</p>
+            </div>
+          ) : (
           <div className="h-56 mt-3">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={timeseries}>
@@ -1364,15 +1281,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          )}
 
           <div className="flex items-center justify-center gap-6 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-mono">
             <span className="flex items-center gap-1.5 text-[#C6923B] dark:text-[#D4A347]">
               <span className="w-2 h-2 rounded-full bg-[#C6923B]" />
-              Fleet CPU: {metrics?.cpu_usage_percent !== undefined ? `${metrics.cpu_usage_percent}%` : '28.4% Avg'}
+              Fleet CPU: {typeof metrics?.cpu_usage_percent === 'number' ? `${metrics.cpu_usage_percent}%` : '—'}
             </span>
             <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Fleet RAM: {metrics?.memory_usage_percent !== undefined ? `${metrics.memory_usage_percent}%` : '64.2% Avg'}
+              Fleet RAM: {typeof metrics?.memory_usage_percent === 'number' ? `${metrics.memory_usage_percent}%` : '—'}
             </span>
             <span className="text-slate-400">
               Threshold: 80% Max
@@ -1399,34 +1317,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-3">
-          {iacTemplates.map(tpl => (
-            <div
-              key={tpl.id}
-              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0e1624] hover:border-[#C6923B]/50 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#C6923B]/10 text-[#C6923B] dark:text-[#D4A347] border border-[#C6923B]/30">
-                    {tpl.provider}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">{tpl.version}</span>
-                </div>
-                <h4 className="font-bold text-xs text-slate-900 dark:text-white mt-2">{tpl.name}</h4>
-                <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{tpl.description}</p>
-              </div>
-
-              <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[10px] font-mono text-slate-500">
-                <span>{tpl.resourceCount} Resources</span>
-                <button
-                  onClick={() => showToast(`Applying ${tpl.name} (${tpl.version}) via ${tpl.provider}...`, 'info')}
-                  className="px-2.5 py-1 rounded bg-[#C6923B] hover:bg-[#B07B28] text-white font-bold text-[10px] cursor-pointer"
-                >
-                  Deploy
-                </button>
-              </div>
-            </div>
-          ))}
+        {/* No IaC blueprint provider is configured — show an honest empty state, not fake templates. */}
+        <div className="mt-3 py-8 text-center text-slate-500 dark:text-slate-400 font-mono text-xs">
+          <Code2 className="w-6 h-6 mx-auto mb-2 text-slate-400 opacity-50" />
+          <p>No IaC blueprints available.</p>
+          <p className="text-[11px] text-slate-400 mt-1">Connect a Terraform/OpenTofu source to publish infrastructure blueprints.</p>
         </div>
       </div>
 
@@ -1546,13 +1441,25 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                     </span>
                   </div>
                   <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-slate-300 text-[10px] leading-relaxed max-h-80 overflow-y-auto space-y-1">
-                    <p className="text-slate-500">[2026-09-24T05:58:12Z] INFO: Server initialized on port 8080.</p>
-                    <p className="text-[#D4A347]">[2026-09-24T05:58:14Z] INFO: Connected to control plane. Heartbeat OK.</p>
-                    <p className="text-slate-300">[2026-09-24T05:58:20Z] DEBUG: Incoming health probe GET /health HTTP/1.1 (200 OK)</p>
-                    <p className="text-slate-300">[2026-09-24T05:58:32Z] DEBUG: Handled 240 requests in 4.2ms avg.</p>
-                    <p className="text-amber-400">[2026-09-24T05:59:02Z] WARN: Memory pressure at 68% threshold.</p>
-                    <p className="text-slate-300">[2026-09-24T05:59:15Z] DEBUG: Garbage collection reclaimed 184 MB.</p>
-                    <p className="text-emerald-400">[2026-09-24T06:00:00Z] SUCCESS: Synchronized state with replication group.</p>
+                    {logsLoading ? (
+                      <p className="text-slate-500">Loading logs…</p>
+                    ) : resourceLogs.length === 0 ? (
+                      <p className="text-slate-500">No logs available for this resource.</p>
+                    ) : (
+                      resourceLogs.map((log: any, idx: number) => {
+                        const level = String(log.level || 'INFO').toUpperCase();
+                        const color =
+                          level === 'ERROR' ? 'text-red-400'
+                            : level === 'WARN' || level === 'WARNING' ? 'text-amber-400'
+                              : level === 'DEBUG' ? 'text-slate-500'
+                                : 'text-slate-300';
+                        return (
+                          <p key={log.id || idx} className={color}>
+                            [{log.timestamp || '—'}] {level}: {log.message || ''}
+                          </p>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               )}
@@ -1562,13 +1469,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                   <div className="p-3 bg-slate-50 dark:bg-[#141d2f] rounded-xl border border-slate-200 dark:border-slate-800">
                     <p className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">CPU Usage Profile</p>
                     <div className="h-32 mt-2">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={inspectResource.sparkline.map((v, i) => ({ step: i, val: v }))}>
-                          <Line type="monotone" dataKey="val" stroke="#C6923B" strokeWidth={2} dot={{ r: 2 }} />
-                          <CartesianGrid stroke="#334155" opacity={0.2} />
-                          <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderRadius: 6, fontSize: 10 }} />
-                        </LineChart>
-                      </ResponsiveContainer>
+                      {inspectResource.sparkline.length < 2 ? (
+                        <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                          No telemetry data available.
+                        </div>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={inspectResource.sparkline.map((v, i) => ({ step: i, val: v }))}>
+                            <Line type="monotone" dataKey="val" stroke="#C6923B" strokeWidth={2} dot={{ r: 2 }} />
+                            <CartesianGrid stroke="#334155" opacity={0.2} />
+                            <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderRadius: 6, fontSize: 10 }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
                     </div>
                   </div>
                 </div>

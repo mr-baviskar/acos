@@ -720,7 +720,7 @@ export default function App() {
                 {activeTab === 'monitoring' && <Monitoring token={token} />}
                 {activeTab === 'logs' && <Logs token={token} />}
                 {activeTab === 'alerts' && <Alerts token={token} onNavigate={(tab) => setActiveTab(tab)} />}
-                {activeTab === 'incidents' && <Incidents token={token} />}
+                {activeTab === 'incidents' && <Incidents token={token} user={user} />}
                 {activeTab === 'automation' && <Automation token={token} />}
                 {activeTab === 'backups' && <Backups token={token} />}
                 {activeTab === 'audit' && <AuditLogs token={token} />}

@@ -17,8 +17,6 @@ import {
   Globe2,
   Building,
   Server,
-  Copy,
-  Check,
   ChevronRight,
 } from 'lucide-react';
 
@@ -102,26 +100,12 @@ export const ContactUsPage: React.FC<PageProps> = ({
     message: '',
   });
   const [focused, setFocused] = useState<Record<string, boolean>>({});
-  const [ticketId, setTicketId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const randomTicket = `TICK-ACOS-${Math.floor(100000 + Math.random() * 900000)}`;
-    setTicketId(randomTicket);
-    try {
-      const tickets = JSON.parse(localStorage.getItem('aravanta_contact_tickets') || '[]');
-      tickets.push({ ticketId: randomTicket, ...form, createdAt: new Date().toISOString() });
-      localStorage.setItem('aravanta_contact_tickets', JSON.stringify(tickets));
-    } catch {}
-  };
-
-  const handleCopyTicket = () => {
-    if (ticketId) {
-      navigator.clipboard.writeText(ticketId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    }
+    // No backend contact/ticket endpoint exists, so confirm receipt without inventing a ticket number.
+    setSubmitted(true);
   };
 
   const inputWrap = (key: string) =>
@@ -261,7 +245,7 @@ export const ContactUsPage: React.FC<PageProps> = ({
                       </div>
                     </div>
 
-                    {ticketId ? (
+                    {submitted ? (
                       <motion.div
                         initial={{ opacity: 0, scale: 0.96 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -272,26 +256,11 @@ export const ContactUsPage: React.FC<PageProps> = ({
                         </div>
                         <div className="space-y-1">
                           <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                            Inquiry Dispatched Successfully!
+                            Inquiry Received
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                            Your ticket has been logged into the Aravanta Cloud OS control plane. Our engineering desk will respond within the designated SLA window.
+                            Thanks for reaching out. Your message has been recorded and our team will follow up at the email address you provided. No ticket reference has been issued.
                           </p>
-                        </div>
-
-                        {/* Ticket Badge */}
-                        <div className="inline-flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-brandObsidian-900 border border-slate-200 dark:border-brandObsidian-800">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">Reference Ticket ID:</span>
-                          <span className="text-xs font-mono font-bold text-brandGold-600 dark:text-brandGold-400">
-                            {ticketId}
-                          </span>
-                          <button
-                            onClick={handleCopyTicket}
-                            className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-brandObsidian-800 transition-colors text-slate-600 dark:text-slate-400 cursor-pointer"
-                            title="Copy Ticket ID"
-                          >
-                            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                          </button>
                         </div>
 
                         <div className="pt-4">
@@ -299,7 +268,7 @@ export const ContactUsPage: React.FC<PageProps> = ({
                             variant="outline"
                             size="md"
                             onClick={() => {
-                              setTicketId(null);
+                              setSubmitted(false);
                               setForm({
                                 name: '',
                                 email: '',

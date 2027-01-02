@@ -598,31 +598,14 @@ export const Applications: React.FC<{ token: string | null }> = ({ token }) => {
               )}
 
               {activeDetailTab === 'logs' && (
-                <div className="p-3.5 rounded-xl bg-slate-950 text-emerald-400 font-mono text-[11px] h-52 overflow-y-auto space-y-1">
-                  <p className="text-slate-500">[2026-09-01T18:30:00Z] Listening on 0.0.0.0:8000 (HTTP/1.1)</p>
-                  <p className="text-slate-400">[2026-09-01T18:30:05Z] INFO: Initialized connection pool with 200 slots</p>
-                  <p className="text-emerald-300">[2026-09-01T18:30:12Z] INFO: Readiness probe GET /health returned 200 OK</p>
-                  <p className="text-slate-400">[2026-09-01T18:31:00Z] INFO: Processing ingress traffic from cloudos edge router</p>
-                  <p className="text-slate-400">[2026-09-01T18:32:15Z] INFO: JWT token verified for subject developer@aravanta.cloud</p>
+                <div className="p-3.5 rounded-xl bg-slate-950 text-slate-400 font-mono text-[11px] h-52 flex items-center justify-center text-center">
+                  <p>No logs available — no log stream source is connected for {selectedApp.name}.</p>
                 </div>
               )}
 
               {activeDetailTab === 'events' && (
-                <div className="space-y-2 font-mono text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-emerald-600">Scaled</span>
-                      <p className="text-slate-500 text-[11px] mt-0.5">HorizontalPodAutoscaler scaled replica count to {selectedApp.replicas}</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400">10m ago</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-blue-600">HealthCheckPassing</span>
-                      <p className="text-slate-500 text-[11px] mt-0.5">Synthetic HTTP health probes reporting 100% success</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400">1m ago</span>
-                  </div>
+                <div className="p-6 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 font-mono text-xs text-center text-slate-500 dark:text-slate-400">
+                  No recent activity available for {selectedApp.name}.
                 </div>
               )}
 

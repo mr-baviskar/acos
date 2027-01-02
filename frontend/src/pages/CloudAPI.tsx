@@ -269,13 +269,13 @@ export const CloudAPIPage: React.FC<CloudAPIPageProps> = ({ token }) => {
         <div className="bg-white dark:bg-[#0c1322] border border-slate-200 dark:border-[#1e293b] p-4 rounded-2xl shadow-sm">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Rate Limit Policy</span>
           <p className="text-xl font-black text-slate-900 dark:text-white mt-1 font-mono">10,000 / min</p>
-          <p className="text-[11px] text-slate-400 mt-1">Burst allowance: 25,000 req</p>
+          <p className="text-[11px] text-slate-400 mt-1">Burst allowance: 25,000 req — example policy, not a live reading</p>
         </div>
 
         <div className="bg-white dark:bg-[#0c1322] border border-slate-200 dark:border-[#1e293b] p-4 rounded-2xl shadow-sm">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gateway Availability</span>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono">99.99%</p>
-          <p className="text-[11px] text-slate-400 mt-1">ap-south-1 Edge PoP active</p>
+          <p className="text-xl font-black text-slate-400 dark:text-slate-500 mt-1 font-mono">—</p>
+          <p className="text-[11px] text-slate-400 mt-1">Not measured — no gateway telemetry source</p>
         </div>
       </div>
 

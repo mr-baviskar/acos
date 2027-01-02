@@ -150,36 +150,24 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
             <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             <h3 className="text-sm font-black text-slate-900 dark:text-white">SRE Service Level Objectives (SLOs)</h3>
           </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Configured targets only. Measured SLO achievement is unavailable — no SLO telemetry source is connected.
+          </p>
 
           <div className="space-y-3">
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">Monthly Availability SLA Target:</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">99.95% (Achieved: 99.98%)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full w-[99.98%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">Monthly Availability SLA Target:</span>
+              <strong className="text-slate-900 dark:text-white">99.95%</strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">P95 Latency Threshold (&lt; 200ms):</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">38.5ms (Passing)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-blue-500 h-full w-[25%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">P95 Latency Threshold:</span>
+              <strong className="text-slate-900 dark:text-white">&lt; 200ms</strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">HTTP 5xx Error Rate (&lt; 0.1%):</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">0.02% (Passing)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full w-[5%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">HTTP 5xx Error Rate Threshold:</span>
+              <strong className="text-slate-900 dark:text-white">&lt; 0.1%</strong>
             </div>
           </div>
         </div>

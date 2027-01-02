@@ -49,12 +49,22 @@ class GroundingEngine:
         # 3. Database Resource State
         infra_state = self._get_db_inventory(workspace_id, user_id, db)
 
-        # 4. Formulate citations
+        # 4. Formulate citations.
+        # Only cite a telemetry/kernel source when it actually returned data
+        # (status != NO_TELEMETRY); otherwise state that it is unavailable.
         citations = []
         for d in doc_matches:
             citations.append(d["citation"])
-        citations.append(f"[Telemetry: {prom_snapshot['source']}]")
-        citations.append(f"[Kernel: {ebpf_snapshot['source']}]")
+
+        if prom_snapshot.get("available") and prom_snapshot.get("status") != "NO_TELEMETRY":
+            citations.append(f"[Telemetry: {prom_snapshot.get('source')}]")
+        else:
+            citations.append("[Telemetry: unavailable — NO_TELEMETRY]")
+
+        if ebpf_snapshot.get("available") and ebpf_snapshot.get("status") != "NO_TELEMETRY":
+            citations.append(f"[Kernel: {ebpf_snapshot.get('source')}]")
+        else:
+            citations.append("[Kernel: unavailable — NO_TELEMETRY]")
 
         return {
             "query": query,

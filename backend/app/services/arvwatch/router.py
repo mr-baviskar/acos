@@ -5,7 +5,7 @@ Real-time metrics, alerts, and system health monitoring backed by database state
 import hashlib
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
@@ -24,6 +24,9 @@ from app.core.cloud_models import (
 )
 
 router = APIRouter(prefix="/api/v1/monitoring", tags=["ArvWatch"])
+
+# Process start time for real uptime reporting.
+_PROCESS_START = time.time()
 
 ALERT_SEVERITIES = ["critical", "warning", "info"]
 
@@ -498,9 +501,9 @@ def get_audit_log(
     """List recent audit log entries from the database."""
     logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).limit(50).all()
     if not logs:
-        return [
-            {"id": "evt-init", "user": current_user.email, "action": "SYSTEM_INIT", "resource": "CloudOS Platform", "service": "ArvGate", "ip": "127.0.0.1", "timestamp": datetime.utcnow().isoformat() + "Z"}
-        ]
+        # No audit events recorded yet — return an honest empty list instead of
+        # inventing a synthetic SYSTEM_INIT entry.
+        return []
 
     result = []
     for l in logs:
@@ -532,22 +535,40 @@ def get_audit_log(
 
 
 @router.get("/health")
-def system_health():
-    """System health check across core CloudOS subsystems."""
+def system_health(db: Session = Depends(get_db)):
+    """
+    System health check. Only genuinely measurable subsystems are reported with
+    real values; in-process modules with no independent health signal are marked
+    NOT_MEASURED rather than given invented statuses or latencies.
+    """
+    # Real database round-trip latency via a timed SELECT 1.
+    db_status = "NOT_MEASURED"
+    db_latency_ms = None
+    try:
+        t0 = time.monotonic()
+        db.execute(text("SELECT 1"))
+        db_latency_ms = round((time.monotonic() - t0) * 1000, 2)
+        db_status = "healthy"
+    except Exception:
+        db_status = "unhealthy"
+
+    uptime_seconds = round(time.time() - _PROCESS_START, 3)
+
     services = [
-        {"name": "ArvGate (Identity)", "status": "healthy", "latency_ms": 2.4},
-        {"name": "ArvCompute", "status": "healthy", "latency_ms": 8.1},
-        {"name": "ArvKube", "status": "healthy", "latency_ms": 11.3},
-        {"name": "ArvStore", "status": "healthy", "latency_ms": 4.5},
-        {"name": "ArvDB", "status": "healthy", "latency_ms": 6.2},
-        {"name": "ArvRegistry", "status": "healthy", "latency_ms": 7.0},
-        {"name": "ArvEdge", "status": "healthy", "latency_ms": 3.1},
-        {"name": "ArvWatch", "status": "healthy", "latency_ms": 2.8},
-        {"name": "SQLite / PostgreSQL Primary", "status": "healthy", "latency_ms": 1.2},
+        {"name": "SQLite / PostgreSQL Primary", "status": db_status, "latency_ms": db_latency_ms},
     ]
+    # These are in-process modules; there is no independent health signal to
+    # measure, so we do not fabricate a status or latency for them.
+    for name in [
+        "ArvGate (Identity)", "ArvCompute", "ArvKube", "ArvStore",
+        "ArvDB", "ArvRegistry", "ArvEdge", "ArvWatch",
+    ]:
+        services.append({"name": name, "status": "NOT_MEASURED", "latency_ms": None})
+
     return {
-        "overall": "OPERATIONAL",
+        "overall": "OPERATIONAL" if db_status == "healthy" else "DEGRADED",
         "services": services,
-        "checked_at": datetime.utcnow().isoformat() + "Z",
+        "uptime_seconds": uptime_seconds,
+        "checked_at": datetime.now(timezone.utc).isoformat() + "Z",
     }
 

@@ -17,21 +17,24 @@ def test_knowledge_base_indexing():
 
 @pytest.mark.asyncio
 async def test_telemetry_connectors():
-    """Verify telemetry connectors return structured data schemas."""
+    """Verify telemetry connectors return honest NO_TELEMETRY payloads (no fabricated data)."""
     prom = PrometheusConnector()
     snapshot = await prom.get_cluster_snapshot()
-    assert "cluster_cpu_utilization_pct" in snapshot
-    assert snapshot["active_nodes"] > 0
+    assert snapshot["status"] == "NO_TELEMETRY"
+    assert snapshot["available"] is False
+    assert snapshot["cluster_cpu_utilization_pct"] is None
+    assert snapshot["active_nodes"] is None
+    assert snapshot["p95_latency_ms"] is None
 
     loki = LokiConnector()
     logs = await loki.query_logs('{app="api-gateway"}', limit=5)
-    assert len(logs) > 0
-    assert "timestamp" in logs[0]
+    assert logs == []
 
     ebpf = EbpfTraceConnector()
     traces = await ebpf.get_active_traces()
-    assert traces["monitored_sockets"] > 0
-    assert len(traces["active_connections"]) > 0
+    assert traces["status"] == "NO_TELEMETRY"
+    assert traces["monitored_sockets"] is None
+    assert traces["active_connections"] == []
 
 @pytest.mark.asyncio
 async def test_grounding_engine():

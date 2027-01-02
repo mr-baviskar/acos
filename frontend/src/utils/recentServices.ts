@@ -167,8 +167,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
   }
 };
 
-const DEFAULT_RECENT_KEYS = ['compute', 'database', 'storage', 'functions'];
-
 export function getRecentServices(): RecentServiceItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -180,25 +178,8 @@ export function getRecentServices(): RecentServiceItem[] {
     }
   } catch {}
 
-  // Baseline defaults if user hasn't visited any services yet in this browser session
-  const now = new Date();
-  return DEFAULT_RECENT_KEYS.map((key, idx) => {
-    const reg = SERVICE_REGISTRY[key] || {
-      id: key,
-      name: key,
-      category: 'Cloud',
-      route: key,
-      iconName: 'Server',
-      description: 'Cloud Infrastructure Service',
-      status: 'Operational'
-    };
-    const pastMinutes = (idx + 1) * 15;
-    const pastTime = new Date(now.getTime() - pastMinutes * 60000);
-    return {
-      ...reg,
-      accessedAt: pastTime.toISOString()
-    };
-  });
+  // No real access history yet — return an honest empty list (never fabricate "recently accessed" items).
+  return [];
 }
 
 export function recordServiceAccess(tabId: string): void {

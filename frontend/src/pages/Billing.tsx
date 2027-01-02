@@ -363,58 +363,8 @@ export const Billing: React.FC = () => {
         localStorage.setItem('aravanta_paid_invoice_ids', JSON.stringify(Array.from(paidIds)));
       } catch {}
 
-      // Build unified auditable ledger combining backend records and local itemized debits
-      let effectiveLedger = Array.isArray(ledRes) ? [...ledRes] : [];
-      try {
-        const localLedRaw = localStorage.getItem('aravanta_ledger');
-        if (localLedRaw) {
-          const localItems: LedgerEntry[] = JSON.parse(localLedRaw);
-          const existingIds = new Set(effectiveLedger.map(e => e.id));
-          for (const item of localItems) {
-            if (!existingIds.has(item.id)) {
-              effectiveLedger.push(item);
-            }
-          }
-        }
-      } catch {}
-
-      // If ledger only has credits or lacks itemized debits, synthesize realistic initial debits
-      const hasDebits = effectiveLedger.some(e => e.entry_type === 'DEBIT' || e.entry_type === 'CHARGE');
-      if (!hasDebits && effectiveAccount.credits > 0) {
-        const sampleDebits: LedgerEntry[] = [
-          {
-            id: 'led-deb-vm01',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 3.75,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 9.87),
-            description: 'ArvCompute: prod-api-cluster-vm (2.5 hrs @ ₹1.50/hr)',
-            created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-          },
-          {
-            id: 'led-deb-db01',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 6.00,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 3.87),
-            description: 'ArvDatabase: primary-postgresql-db (2.0 hrs @ ₹3.00/hr)',
-            created_at: new Date(Date.now() - 3600000 * 4).toISOString()
-          },
-          {
-            id: 'led-deb-s301',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 0.12,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 3.75),
-            description: 'ArvStorage: production-assets-s3 (85 GB-hrs @ ₹0.0014/GB-hr)',
-            created_at: new Date(Date.now() - 3600000 * 6).toISOString()
-          }
-        ];
-        effectiveLedger = [...effectiveLedger, ...sampleDebits];
-      }
+      // Build auditable ledger from real backend records only (no client-side fabricated entries)
+      const effectiveLedger: LedgerEntry[] = Array.isArray(ledRes) ? [...ledRes] : [];
 
       // Sort ledger descending by timestamp
       effectiveLedger.sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
@@ -783,10 +733,6 @@ export const Billing: React.FC = () => {
           const localInvsRaw = localStorage.getItem('aravanta_invoices');
           const localInvs = localInvsRaw ? JSON.parse(localInvsRaw) : [];
           localStorage.setItem('aravanta_invoices', JSON.stringify([newInv, ...localInvs]));
-
-          const localLedRaw = localStorage.getItem('aravanta_ledger');
-          const localLed = localLedRaw ? JSON.parse(localLedRaw) : [];
-          localStorage.setItem('aravanta_ledger', JSON.stringify([...itemDebits, chargeLedger, ...localLed]));
         } catch {}
 
         setEstimate({
@@ -853,13 +799,7 @@ export const Billing: React.FC = () => {
         description: `Settlement for Invoice ${invId} via Sandbox Checkout`,
         created_at: new Date().toISOString()
       };
-      setLedger(prev => {
-        const updated = [payLedger, ...prev];
-        try {
-          localStorage.setItem('aravanta_ledger', JSON.stringify(updated));
-        } catch {}
-        return updated;
-      });
+      setLedger(prev => [payLedger, ...prev]);
 
       if (account) {
         setAccount(prev => prev ? { ...prev, balance: Math.max(0, prev.balance - invTotal) } : null);
@@ -1031,11 +971,6 @@ export const Billing: React.FC = () => {
         created_at: now.toISOString()
       };
       setLedger(prev => [debitLedgerEntry, ...prev.filter(e => e.id !== debitLedgerEntry.id)]);
-      try {
-        const localLedRaw = localStorage.getItem('aravanta_ledger');
-        const localLed = localLedRaw ? JSON.parse(localLedRaw) : [];
-        localStorage.setItem('aravanta_ledger', JSON.stringify([debitLedgerEntry, ...localLed.filter((e: any) => e.id !== debitLedgerEntry.id)]));
-      } catch {}
 
       // Update active subscription state & quotas
       const updatedSub = {

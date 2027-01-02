@@ -64,6 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [activeRegion, setActiveRegion] = useState('ap-south-1');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+  const [systemHealth, setSystemHealth] = useState<'loading' | 'operational' | 'degraded' | 'unknown'>('loading');
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
@@ -119,10 +120,37 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, [token]);
 
+  // Poll the backend health probe so the status badge reflects a real check.
+  useEffect(() => {
+    let isMounted = true;
+    const checkHealth = async () => {
+      try {
+        const authToken = token || localStorage.getItem('aravanta_token');
+        const data = await apiFetch<{ status?: string }>('/health', { token: authToken, skipRetry: true });
+        if (!isMounted) return;
+        const status = (data?.status || '').toUpperCase();
+        if (status === 'HEALTHY' || status === 'OPERATIONAL' || status === 'OK' || status === 'ALIVE') {
+          setSystemHealth('operational');
+        } else if (status) {
+          setSystemHealth('degraded');
+        } else {
+          setSystemHealth('unknown');
+        }
+      } catch {
+        if (isMounted) setSystemHealth('unknown');
+      }
+    };
+    checkHealth();
+    const interval = setInterval(checkHealth, 30000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [token]);
+
   const envMenuRef = useRef<HTMLDivElement>(null);
   const notifMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
-
   // Close dropdowns on outside click
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -167,6 +195,14 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;
+
+  const healthLabel = systemHealth === 'operational' ? 'Operational' : systemHealth === 'degraded' ? 'Degraded' : systemHealth === 'loading' ? 'Checking…' : 'Unknown';
+  const healthTone = systemHealth === 'operational'
+    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400'
+    : systemHealth === 'degraded'
+      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-400'
+      : 'bg-slate-100 dark:bg-slate-800/60 border-slate-300 dark:border-[#23304a] text-slate-600 dark:text-slate-400';
+  const healthDot = systemHealth === 'operational' ? 'bg-emerald-500 animate-pulse' : systemHealth === 'degraded' ? 'bg-amber-500' : 'bg-slate-400';
 
   const displayName = user?.full_name || user?.email?.split('@')[0] || 'Cloud Operator';
   const displayRole = user?.role || user?.roles?.[0] || 'Viewer';
@@ -294,9 +330,9 @@ export const Header: React.FC<HeaderProps> = ({
                 Target Cloud Environment
               </div>
               {[
-                { id: 'prod', name: 'production', region: 'ap-south-1 (Mumbai)', latency: '14ms', status: 'Active' },
-                { id: 'staging', name: 'staging', region: 'us-east-1 (N. Virginia)', latency: '82ms', status: 'Available' },
-                { id: 'dev', name: 'development', region: 'eu-west-1 (Frankfurt)', latency: '116ms', status: 'Available' },
+                { id: 'prod', name: 'production', region: 'ap-south-1 (Mumbai)' },
+                { id: 'staging', name: 'staging', region: 'us-east-1 (N. Virginia)' },
+                { id: 'dev', name: 'development', region: 'eu-west-1 (Frankfurt)' },
               ].map((env) => (
                 <button
                   key={env.id}
@@ -316,7 +352,6 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                     <span className="text-[10px] text-slate-400 dark:text-slate-500 pl-3">{env.region}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">{env.latency}</span>
                 </button>
               ))}
             </div>
@@ -324,9 +359,12 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Global Live Operational Health Badge (Desktop) */}
-        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/30 text-[11px] font-mono font-semibold text-emerald-800 dark:text-emerald-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Operational</span>
+        <div
+          className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-semibold ${healthTone}`}
+          title={systemHealth === 'unknown' ? 'Backend health probe unavailable' : 'Backend /health probe'}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${healthDot}`} />
+          <span>{healthLabel}</span>
         </div>
 
         {/* White / Dark Theme Toggle Button */}

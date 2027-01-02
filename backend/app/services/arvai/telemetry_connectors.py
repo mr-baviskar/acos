@@ -1,129 +1,175 @@
 """
 Aravanta CloudOS — Telemetry Connectors
 Pluggable connectors for Prometheus (metrics), Loki (logs), and eBPF kernel traces.
-Supports live endpoints with seamless high-fidelity simulation fallback.
+
+These connectors only ever surface REAL telemetry. When no live endpoint is
+configured or reachable they return an explicit NO_TELEMETRY payload instead of
+fabricated values (see /workspace/AGENTS.md invariant #1 — NO FABRICATED DATA).
 """
 import os
-import random
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
 import httpx
 
 
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 class PrometheusConnector:
     """
-    Queries Prometheus server for infrastructure and application metrics.
-    If PROMETHEUS_URL is not set or unreachable, returns high-fidelity live telemetry.
+    Queries a Prometheus server for infrastructure and application metrics.
+    If PROMETHEUS_URL is unset or unreachable, no metrics are invented — the
+    response is an explicit NO_TELEMETRY payload with empty results.
     """
     def __init__(self, base_url: Optional[str] = None):
-        self.base_url = base_url or os.getenv("PROMETHEUS_URL", "http://localhost:9090")
+        self.base_url = base_url or os.getenv("PROMETHEUS_URL")
         self.is_connected = False
+        self.last_error: Optional[str] = None
+
+    def _unavailable_reason(self) -> str:
+        if not self.base_url:
+            return "PROMETHEUS_URL not configured"
+        return self.last_error or f"Prometheus endpoint {self.base_url} unreachable"
 
     async def query_instant(self, query: str) -> Dict[str, Any]:
-        try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
-                res = await client.get(f"{self.base_url}/api/v1/query", params={"query": query})
-                if res.status_code == 200:
-                    self.is_connected = True
-                    return res.json().get("data", {})
-        except Exception:
-            pass
-
-        return self._simulate_promql_result(query)
-
-    def _simulate_promql_result(self, query: str) -> Dict[str, Any]:
-        """High-fidelity simulated metric response matching actual Prometheus output schema."""
-        now_ts = datetime.utcnow().timestamp()
-        val = 0.0
-
-        if "node_cpu" in query or "cpu" in query.lower():
-            val = round(random.uniform(42.5, 68.2), 1)
-        elif "memory" in query.lower() or "ram" in query.lower():
-            val = round(random.uniform(54.0, 76.5), 1)
-        elif "request" in query.lower() or "rps" in query.lower():
-            val = round(random.uniform(3200, 4800), 0)
-        elif "latency" in query.lower() or "p95" in query.lower():
-            val = round(random.uniform(22.4, 45.1), 1)
-        elif "error" in query.lower():
-            val = round(random.uniform(0.01, 0.04), 2)
+        if self.base_url:
+            try:
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    res = await client.get(f"{self.base_url}/api/v1/query", params={"query": query})
+                    if res.status_code == 200:
+                        self.is_connected = True
+                        self.last_error = None
+                        return res.json().get("data", {})
+                    self.is_connected = False
+                    self.last_error = f"Prometheus returned HTTP {res.status_code}"
+            except Exception as exc:
+                self.is_connected = False
+                self.last_error = f"Prometheus request failed: {exc}"
         else:
-            val = round(random.uniform(10.0, 90.0), 1)
+            self.is_connected = False
 
+        # No live Prometheus: return an honest empty vector, never simulated values.
         return {
+            "source": "prometheus",
+            "status": "NO_TELEMETRY",
+            "available": False,
+            "reason": self._unavailable_reason(),
+            "observed_at": _utc_now_iso(),
             "resultType": "vector",
-            "result": [
-                {
-                    "metric": {"__name__": query[:30], "cluster": "aravanta-prod", "region": "arv-us-east-1"},
-                    "value": [now_ts, str(val)]
-                }
-            ]
+            "result": [],
         }
 
+    async def _instant_value(self, query: str) -> Optional[float]:
+        """Return the first scalar value from a real PromQL query, or None."""
+        data = await self.query_instant(query)
+        try:
+            result = data.get("result") or []
+            if result:
+                return float(result[0]["value"][1])
+        except (KeyError, IndexError, TypeError, ValueError):
+            pass
+        return None
+
     async def get_cluster_snapshot(self) -> Dict[str, Any]:
-        """Returns structured metrics summary for rapid grounding."""
+        """
+        Structured metrics summary for rapid grounding. Every metric is pulled
+        from a real PromQL query; when no live Prometheus is reachable all metric
+        fields are None and status is NO_TELEMETRY.
+        """
+        # Probe connectivity (also populates is_connected / last_error).
+        await self.query_instant("up")
+
+        if self.is_connected:
+            cluster_cpu = await self._instant_value(
+                '100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'
+            )
+            cluster_ram = await self._instant_value(
+                '(1 - avg(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100'
+            )
+            active_nodes = await self._instant_value("count(up == 1)")
+            total_pods = await self._instant_value("count(kube_pod_info)")
+            unhealthy_pods = await self._instant_value(
+                'count(kube_pod_status_phase{phase!="Running",phase!="Succeeded"} == 1)'
+            )
+            net_in = await self._instant_value(
+                "sum(rate(node_network_receive_bytes_total[5m])) * 8 / 1000000"
+            )
+            net_out = await self._instant_value(
+                "sum(rate(node_network_transmit_bytes_total[5m])) * 8 / 1000000"
+            )
+        else:
+            cluster_cpu = cluster_ram = active_nodes = None
+            total_pods = unhealthy_pods = net_in = net_out = None
+
         return {
-            "source": "Prometheus (Observability Hub)",
-            "status": "HEALTHY",
-            "cluster_cpu_utilization_pct": 52.4,
-            "cluster_ram_utilization_pct": 64.8,
-            "p95_latency_ms": 32.1,
-            "error_rate_pct": 0.02,
-            "active_nodes": 3,
-            "total_pods": 18,
-            "unhealthy_pods": 0,
-            "network_in_mbps": 84.6,
-            "network_out_mbps": 52.3
+            "source": "prometheus",
+            "status": "REAL_DATA" if self.is_connected else "NO_TELEMETRY",
+            "available": self.is_connected,
+            "reason": None if self.is_connected else self._unavailable_reason(),
+            "observed_at": _utc_now_iso(),
+            "cluster_cpu_utilization_pct": cluster_cpu,
+            "cluster_ram_utilization_pct": cluster_ram,
+            # App-level p95 latency / error-rate depend on app-specific metric
+            # names we cannot assume exist; left None rather than invented.
+            "p95_latency_ms": None,
+            "error_rate_pct": None,
+            "active_nodes": int(active_nodes) if active_nodes is not None else None,
+            "total_pods": int(total_pods) if total_pods is not None else None,
+            "unhealthy_pods": int(unhealthy_pods) if unhealthy_pods is not None else None,
+            "network_in_mbps": net_in,
+            "network_out_mbps": net_out,
         }
 
 
 class LokiConnector:
     """
-    Queries Loki log aggregation engine for application, audit, and system logs.
+    Queries a Loki log aggregation engine for application, audit, and system logs.
+    When LOKI_URL is unset or unreachable an empty list is returned — log lines
+    are never synthesized.
     """
     def __init__(self, base_url: Optional[str] = None):
-        self.base_url = base_url or os.getenv("LOKI_URL", "http://localhost:3100")
+        self.base_url = base_url or os.getenv("LOKI_URL")
         self.is_connected = False
+        self.last_error: Optional[str] = None
 
     async def query_logs(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-        try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
-                res = await client.get(f"{self.base_url}/loki/api/v1/query_range", params={"query": query, "limit": limit})
-                if res.status_code == 200:
-                    self.is_connected = True
-                    return res.json().get("data", {}).get("result", [])
-        except Exception:
-            pass
+        if self.base_url:
+            try:
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    res = await client.get(f"{self.base_url}/loki/api/v1/query_range", params={"query": query, "limit": limit})
+                    if res.status_code == 200:
+                        self.is_connected = True
+                        self.last_error = None
+                        return res.json().get("data", {}).get("result", [])
+                    self.is_connected = False
+                    self.last_error = f"Loki returned HTTP {res.status_code}"
+            except Exception as exc:
+                self.is_connected = False
+                self.last_error = f"Loki request failed: {exc}"
+        else:
+            self.is_connected = False
 
-        return self._simulate_loki_logs(query, limit)
-
-    def _simulate_loki_logs(self, query: str, limit: int = 5) -> List[Dict[str, Any]]:
-        now = datetime.utcnow()
-        logs = [
-            {"timestamp": (now - timedelta(minutes=2)).isoformat() + "Z", "stream": {"app": "api-gateway", "level": "info"}, "message": "GET /api/v1/health HTTP/1.1 200 - 1.2ms [trace_id=arv-tr-9021]"},
-            {"timestamp": (now - timedelta(minutes=4)).isoformat() + "Z", "stream": {"app": "arv-kube-controller", "level": "info"}, "message": "HPA evaluated deployment/order-service: target 65% CPU, current 58% CPU - no scale needed"},
-            {"timestamp": (now - timedelta(minutes=7)).isoformat() + "Z", "stream": {"app": "arv-db-core", "level": "info"}, "message": "Patroni leader active: primary check OK, 42 connections, replication lag 0ms"},
-            {"timestamp": (now - timedelta(minutes=11)).isoformat() + "Z", "stream": {"app": "web-frontend", "level": "info"}, "message": "Asset cached from ArvStore bucket aravanta-assets-prod (HIT - 0.4ms)"},
-            {"timestamp": (now - timedelta(minutes=15)).isoformat() + "Z", "stream": {"app": "api-gateway", "level": "warn"}, "message": "Rate-limit token bucket threshold 80% reached for IP 198.51.100.42"}
-        ]
-        return logs[:limit]
+        # No live Loki: return no logs rather than fabricated log lines.
+        return []
 
 
 class EbpfTraceConnector:
     """
-    Queries eBPF kernel-level probes for deep socket, syscall, and network flow tracing.
+    Exposes eBPF kernel-level socket / syscall / network flow traces.
+    No eBPF probe collector is configured in this deployment, so no synthetic
+    connections are produced — an explicit NO_TELEMETRY payload is returned.
     """
     def __init__(self):
-        self.probe_active = True
+        self.is_connected = False
 
     async def get_active_traces(self) -> Dict[str, Any]:
         return {
-            "source": "eBPF Kernel Probes (Cilium/BCC)",
-            "monitored_sockets": 420,
-            "dropped_tcp_packets": 0,
-            "dns_p99_latency_ms": 1.4,
-            "syscall_overhead_pct": 0.08,
-            "active_connections": [
-                {"protocol": "TCP", "src": "10.244.1.14:48920", "dst": "10.244.2.8:5432", "service": "order-service -> arv-db-core", "state": "ESTABLISHED", "rtt_ms": 0.8},
-                {"protocol": "TCP", "src": "10.244.1.8:51240", "dst": "10.244.3.4:6379", "service": "api-gateway -> redis-cache", "state": "ESTABLISHED", "rtt_ms": 0.3}
-            ]
+            "source": "ebpf",
+            "status": "NO_TELEMETRY",
+            "available": False,
+            "reason": "No eBPF kernel probe collector is configured",
+            "observed_at": _utc_now_iso(),
+            "monitored_sockets": None,
+            "active_connections": [],
         }

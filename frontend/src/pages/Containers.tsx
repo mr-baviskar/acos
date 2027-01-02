@@ -183,6 +183,15 @@ export const Containers: React.FC<{ token: string | null }> = ({ token }) => {
   const runningCount = (containers || []).filter(c => (c?.status || '').toUpperCase() === 'RUNNING').length;
   const crashCount = (containers || []).filter(c => (c?.status || '').toUpperCase() === 'CRASHLOOPBACKOFF').length;
 
+  // Average CPU computed from the container data the page actually loaded (no fabrication).
+  const cpuValues = (containers || [])
+    .map(c => Number(c?.cpu_pct))
+    .filter(v => Number.isFinite(v));
+  const avgCpu = cpuValues.length > 0
+    ? (cpuValues.reduce((sum, v) => sum + v, 0) / cpuValues.length).toFixed(1)
+    : null;
+  const nodeCount = new Set((containers || []).map(c => c?.node).filter(Boolean)).size;
+
   return (
     <div className="space-y-6">
       {/* Toast Alert */}
@@ -215,8 +224,12 @@ export const Containers: React.FC<{ token: string | null }> = ({ token }) => {
 
         <div className="bg-white dark:bg-[#0F2038] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
           <span className="text-xs font-mono font-bold uppercase text-blue-600 dark:text-blue-400">Avg CPU Usage</span>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-2 font-mono">24.5%</p>
-          <p className="text-[11px] text-slate-500 mt-1 font-mono">Across 3 worker nodes</p>
+          <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-2 font-mono">{avgCpu !== null ? `${avgCpu}%` : '—'}</p>
+          <p className="text-[11px] text-slate-500 mt-1 font-mono">
+            {avgCpu !== null
+              ? `Across ${nodeCount} worker node${nodeCount === 1 ? '' : 's'}`
+              : 'Not measured'}
+          </p>
         </div>
       </div>
 

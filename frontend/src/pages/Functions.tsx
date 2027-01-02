@@ -6,15 +6,42 @@ import {
 } from 'lucide-react';
 import { DataTablePagination } from '../components/DataTablePagination';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../config/api';
 
 interface FunctionsProps {
   token: string | null;
   user?: any;
 }
 
+interface FnItem {
+  id: string;
+  name: string;
+  runtime: string;
+  handler: string;
+  memory_mb: number;
+  timeout_seconds: number;
+  trigger_type: string;
+  status: string;
+  invocation_count: number;
+}
+
+interface FnMetrics {
+  invocation_count: number;
+  avg_duration_ms: number;
+  error_rate: number;
+  p95_latency: number;
+}
+
+const formatLatency = (ms: number | null | undefined): string => {
+  if (ms == null) return '—';
+  return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+};
+
 export const FunctionsPage: React.FC<FunctionsProps> = () => {
-  const [functions, setFunctions] = useState<any[]>([]);
+  const [functions, setFunctions] = useState<FnItem[]>([]);
+  const [metrics, setMetrics] = useState<Record<string, FnMetrics | null>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showDeployModal, setShowDeployModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -23,26 +50,54 @@ export const FunctionsPage: React.FC<FunctionsProps> = () => {
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
-    // Realistic fallback functions
-    setTimeout(() => {
-      setFunctions([
-        { id: 'fn-1', name: 'process-payments', runtime: 'nodejs20', memory: 512, timeout: 30, trigger: 'HTTP', invocations: 145023, avgLatency: '124ms', status: 'ACTIVE' },
-        { id: 'fn-2', name: 'generate-reports', runtime: 'python3.11', memory: 1024, timeout: 120, trigger: 'Cron', invocations: 45, avgLatency: '8.4s', status: 'ACTIVE' },
-        { id: 'fn-3', name: 'image-resizer', runtime: 'go1.22', memory: 2048, timeout: 45, trigger: 'Event', invocations: 8904, avgLatency: '45ms', status: 'ACTIVE' },
-        { id: 'fn-4', name: 'webhook-handler', runtime: 'nodejs20', memory: 256, timeout: 15, trigger: 'HTTP', invocations: 56780, avgLatency: '89ms', status: 'ERROR' },
-        { id: 'fn-5', name: 'data-sync', runtime: 'rust', memory: 512, timeout: 60, trigger: 'Cron', invocations: 12, avgLatency: '1.2s', status: 'DEPLOYING' },
-        { id: 'fn-6', name: 'email-sender', runtime: 'nodejs20', memory: 256, timeout: 20, trigger: 'Event', invocations: 3450, avgLatency: '210ms', status: 'ACTIVE' },
-        { id: 'fn-7', name: 'log-parser', runtime: 'go1.22', memory: 1024, timeout: 30, trigger: 'Event', invocations: 99999, avgLatency: '15ms', status: 'ACTIVE' },
-        { id: 'fn-8', name: 'legacy-api', runtime: 'python3.11', memory: 512, timeout: 60, trigger: 'HTTP', invocations: 0, avgLatency: '—', status: 'DISABLED' },
-      ]);
-      setLoading(false);
-    }, 400);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await apiFetch<FnItem[]>('/api/v1/functions');
+        const list = Array.isArray(res) ? res : [];
+        // Per-function metrics come from the real metrics endpoint.
+        const pairs = await Promise.all(
+          list.map(async (fn) => {
+            const m = await apiFetch<FnMetrics>(`/api/v1/functions/${fn.id}/metrics`).catch(() => null);
+            return [fn.id, m] as const;
+          })
+        );
+        if (cancelled) return;
+        setFunctions(list);
+        setMetrics(Object.fromEntries(pairs));
+      } catch (err: any) {
+        if (!cancelled) setLoadError(err?.message || 'Unable to load functions.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const filteredFunctions = functions.filter(f => 
     f.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
     f.runtime.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  // Aggregate real fleet metrics from the per-function data.
+  const totalInvocations = functions.reduce((sum, fn) => sum + (fn.invocation_count || 0), 0);
+  const weighted = functions.reduce(
+    (acc, fn) => {
+      const m = metrics[fn.id];
+      const inv = m?.invocation_count ?? 0;
+      if (m && inv > 0) {
+        acc.inv += inv;
+        acc.duration += (m.avg_duration_ms || 0) * inv;
+        acc.errors += (m.error_rate || 0) * inv;
+      }
+      return acc;
+    },
+    { inv: 0, duration: 0, errors: 0 }
+  );
+  const avgDurationMs: number | null = weighted.inv > 0 ? weighted.duration / weighted.inv : null;
+  const errorRatePct: number | null = weighted.inv > 0 ? (weighted.errors / weighted.inv) * 100 : null;
   
   const paginatedFunctions = filteredFunctions.slice((page - 1) * pageSize, page * pageSize);
 
@@ -87,21 +142,21 @@ export const FunctionsPage: React.FC<FunctionsProps> = () => {
         </div>
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col gap-1">
           <span className="text-slate-500 dark:text-slate-400 text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2">
-            <Activity className="w-4 h-4 text-emerald-500" /> Invocations (24h)
+            <Activity className="w-4 h-4 text-emerald-500" /> Total Invocations
           </span>
-          <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">314.3K</span>
+          <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">{totalInvocations.toLocaleString()}</span>
         </div>
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col gap-1">
           <span className="text-slate-500 dark:text-slate-400 text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2">
             <Clock className="w-4 h-4 text-indigo-500" /> Avg Duration
           </span>
-          <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">142ms</span>
+          <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">{formatLatency(avgDurationMs)}</span>
         </div>
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col gap-1">
           <span className="text-slate-500 dark:text-slate-400 text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2">
             <ServerCrash className="w-4 h-4 text-rose-500" /> Error Rate
           </span>
-          <span className="text-2xl font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">0.04%</span>
+          <span className="text-2xl font-black font-mono tabular-nums text-rose-600 dark:text-rose-400">{errorRatePct == null ? '—' : `${errorRatePct.toFixed(2)}%`}</span>
         </div>
       </div>
 
@@ -140,19 +195,25 @@ export const FunctionsPage: React.FC<FunctionsProps> = () => {
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-slate-400">Loading functions...</td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-rose-500">{loadError}</td>
+                </tr>
               ) : paginatedFunctions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">No functions found.</td>
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                    {functions.length === 0 ? 'No functions deployed yet.' : 'No functions match your search.'}
+                  </td>
                 </tr>
               ) : (
                 paginatedFunctions.map((fn) => (
                   <tr key={fn.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                     <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">{fn.name}</td>
                     <td className="px-4 py-3"><span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded font-mono text-[11px] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">{fn.runtime}</span></td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{fn.memory} MB</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{fn.trigger}</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{fn.invocations.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{fn.avgLatency}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{fn.memory_mb} MB</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{fn.trigger_type}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{(fn.invocation_count || 0).toLocaleString()}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono text-[11px]">{formatLatency(metrics[fn.id]?.avg_duration_ms)}</td>
                     <td className="px-4 py-3">{getStatusBadge(fn.status)}</td>
                     <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                       <button className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-[#C6923B] transition cursor-pointer" title="Invoke"><Play className="w-3.5 h-3.5" /></button>

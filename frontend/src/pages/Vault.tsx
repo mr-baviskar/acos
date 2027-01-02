@@ -6,17 +6,49 @@ import {
 } from 'lucide-react';
 import { DataTablePagination } from '../components/DataTablePagination';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '../config/api';
 
 interface VaultProps {
   token: string | null;
   user?: any;
 }
 
+interface VaultSecret {
+  id: string;
+  name: string;
+  description?: string | null;
+  encryption_algorithm: string;
+  key_version: number;
+  auto_rotate_days: number;
+  last_rotated_at?: string | null;
+  last_accessed_at?: string | null;
+  access_count: number;
+  created_at?: string | null;
+}
+
+interface VaultKey {
+  id: string;
+  name: string;
+  algorithm: string;
+  purpose: string;
+  status: string;
+  rotation_period_days: number;
+  last_rotated_at?: string | null;
+  created_at?: string | null;
+}
+
+const formatDate = (value?: string | null): string => {
+  if (!value) return '—';
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
+
 export const VaultPage: React.FC<VaultProps> = () => {
   const [activeTab, setActiveTab] = useState<'secrets' | 'keys'>('secrets');
-  const [secrets, setSecrets] = useState<any[]>([]);
-  const [keys, setKeys] = useState<any[]>([]);
+  const [secrets, setSecrets] = useState<VaultSecret[]>([]);
+  const [keys, setKeys] = useState<VaultKey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   
   // Modals
   const [showCreateSecret, setShowCreateSecret] = useState(false);
@@ -28,29 +60,41 @@ export const VaultPage: React.FC<VaultProps> = () => {
   const [keyPage, setKeyPage] = useState(1);
   const [keyPageSize, setKeyPageSize] = useState(10);
 
-  // Mock data
+  // Load the real vault secrets and keys from the ArvVault API.
   useEffect(() => {
-    setTimeout(() => {
-      setSecrets([
-        { id: 'sec-1', name: 'prod-database-url', algo: 'AES-256-GCM', version: 3, autoRotate: '30 days', lastRotated: '2024-03-15T10:00:00Z', lastAccessed: '2 mins ago' },
-        { id: 'sec-2', name: 'stripe-api-key', algo: 'AES-256-GCM', version: 1, autoRotate: 'Disabled', lastRotated: '2023-11-20T00:00:00Z', lastAccessed: '1 hour ago' },
-        { id: 'sec-3', name: 'aws-access-credentials', algo: 'AES-256-GCM', version: 5, autoRotate: '90 days', lastRotated: '2024-01-10T00:00:00Z', lastAccessed: '5 mins ago' },
-        { id: 'sec-4', name: 'redis-auth-token', algo: 'AES-256-GCM', version: 2, autoRotate: '30 days', lastRotated: '2024-02-28T00:00:00Z', lastAccessed: '10 secs ago' },
-        { id: 'sec-5', name: 'jwt-signing-secret', algo: 'AES-256-GCM', version: 1, autoRotate: 'Disabled', lastRotated: '2023-09-01T00:00:00Z', lastAccessed: 'Just now' },
-        { id: 'sec-6', name: 'sendgrid-api-key', algo: 'AES-256-GCM', version: 4, autoRotate: '60 days', lastRotated: '2024-03-01T00:00:00Z', lastAccessed: '1 day ago' },
-        { id: 'sec-7', name: 'datadog-agent-key', algo: 'AES-256-GCM', version: 1, autoRotate: 'Disabled', lastRotated: '2023-12-15T00:00:00Z', lastAccessed: '5 mins ago' },
-        { id: 'sec-8', name: 'github-webhook-secret', algo: 'AES-256-GCM', version: 2, autoRotate: '180 days', lastRotated: '2024-01-05T00:00:00Z', lastAccessed: '2 days ago' }
-      ]);
-      setKeys([
-        { id: 'key-1', name: 'app-encryption-key-primary', algo: 'AES-256-GCM', purpose: 'Data Encryption', status: 'ACTIVE', created: '2023-01-10T00:00:00Z', lastRotated: '2024-01-10T00:00:00Z' },
-        { id: 'key-2', name: 'tls-cert-signing-ca', algo: 'RSA-4096', purpose: 'Signature', status: 'ACTIVE', created: '2023-05-15T00:00:00Z', lastRotated: '-' },
-        { id: 'key-3', name: 'auth-token-signer', algo: 'ECDSA-P256', purpose: 'Signature', status: 'ACTIVE', created: '2023-08-22T00:00:00Z', lastRotated: '2024-02-22T00:00:00Z' },
-        { id: 'key-4', name: 'legacy-db-key', algo: 'AES-256-GCM', purpose: 'Data Encryption', status: 'DISABLED', created: '2022-01-01T00:00:00Z', lastRotated: '2022-12-01T00:00:00Z' },
-        { id: 'key-5', name: 'backup-encryption-key', algo: 'AES-256-GCM', purpose: 'Data Encryption', status: 'ACTIVE', created: '2023-11-11T00:00:00Z', lastRotated: '-' },
-      ]);
-      setLoading(false);
-    }, 500);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const [secRes, keyRes] = await Promise.all([
+          apiFetch<VaultSecret[]>('/api/v1/vault/secrets'),
+          apiFetch<VaultKey[]>('/api/v1/vault/keys'),
+        ]);
+        if (cancelled) return;
+        setSecrets(Array.isArray(secRes) ? secRes : []);
+        setKeys(Array.isArray(keyRes) ? keyRes : []);
+      } catch (err: any) {
+        if (!cancelled) setLoadError(err?.message || 'Unable to load vault data.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
+
+  // Honest, data-derived stats.
+  const autoRotatingCount = secrets.filter(s => (s.auto_rotate_days || 0) > 0).length;
+  const now = Date.now();
+  const pendingRotationCount = secrets.filter(s => {
+    const days = s.auto_rotate_days || 0;
+    if (days <= 0) return false;
+    if (!s.last_rotated_at) return true;
+    const last = new Date(s.last_rotated_at).getTime();
+    return !isNaN(last) && (now - last) > days * 24 * 60 * 60 * 1000;
+  }).length;
+  const activeKeysCount = keys.filter(k => k.status === 'ACTIVE').length;
+  const rotationEnabledKeys = keys.filter(k => (k.rotation_period_days || 0) > 0).length;
 
   const paginatedSecrets = secrets.slice((secretPage - 1) * secretPageSize, secretPage * secretPageSize);
   const paginatedKeys = keys.slice((keyPage - 1) * keyPageSize, keyPage * keyPageSize);
@@ -94,11 +138,11 @@ export const VaultPage: React.FC<VaultProps> = () => {
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1">
               <span className="text-zinc-500 text-sm font-medium">Auto-Rotating</span>
-              <span className="text-2xl font-bold text-zinc-100">5</span>
+              <span className="text-2xl font-bold text-zinc-100">{autoRotatingCount}</span>
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1">
               <span className="text-zinc-500 text-sm font-medium">Pending Rotation</span>
-              <span className="text-2xl font-bold text-amber-500">1</span>
+              <span className="text-2xl font-bold text-amber-500">{pendingRotationCount}</span>
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1 items-end justify-center">
                <button 
@@ -131,14 +175,18 @@ export const VaultPage: React.FC<VaultProps> = () => {
                 <tbody className="text-sm divide-y divide-zinc-800/50">
                   {loading ? (
                     <tr><td colSpan={7} className="px-4 py-8 text-center text-zinc-500">Loading secrets...</td></tr>
+                  ) : loadError ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-red-400">{loadError}</td></tr>
+                  ) : paginatedSecrets.length === 0 ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-zinc-500">No secrets stored yet.</td></tr>
                   ) : paginatedSecrets.map((sec) => (
                     <tr key={sec.id} className="hover:bg-zinc-800/20 transition-colors">
                       <td className="px-4 py-3 font-medium text-zinc-200 flex items-center gap-2"><Lock className="w-4 h-4 text-zinc-500" /> {sec.name}</td>
                       <td className="px-4 py-3 text-zinc-500 font-mono tracking-widest">••••••••</td>
-                      <td className="px-4 py-3 text-zinc-300">v{sec.version}</td>
-                      <td className="px-4 py-3 text-zinc-300">{sec.autoRotate}</td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">{new Date(sec.lastRotated).toLocaleDateString()}</td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">{sec.lastAccessed}</td>
+                      <td className="px-4 py-3 text-zinc-300">v{sec.key_version}</td>
+                      <td className="px-4 py-3 text-zinc-300">{(sec.auto_rotate_days || 0) > 0 ? `${sec.auto_rotate_days} days` : 'Disabled'}</td>
+                      <td className="px-4 py-3 text-zinc-400 text-xs">{formatDate(sec.last_rotated_at)}</td>
+                      <td className="px-4 py-3 text-zinc-400 text-xs">{formatDate(sec.last_accessed_at)}</td>
                       <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                         <button className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-indigo-400 transition" title="Reveal"><Eye className="w-4 h-4" /></button>
                         <button className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-cyan-400 transition" title="Rotate"><RotateCw className="w-4 h-4" /></button>
@@ -164,11 +212,11 @@ export const VaultPage: React.FC<VaultProps> = () => {
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1">
               <span className="text-zinc-500 text-sm font-medium">Active Keys</span>
-              <span className="text-2xl font-bold text-emerald-500">4</span>
+              <span className="text-2xl font-bold text-emerald-500">{activeKeysCount}</span>
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1">
-              <span className="text-zinc-500 text-sm font-medium">Ops (24h)</span>
-              <span className="text-2xl font-bold text-zinc-100">1.2M</span>
+              <span className="text-zinc-500 text-sm font-medium">Rotation Enabled</span>
+              <span className="text-2xl font-bold text-zinc-100">{rotationEnabledKeys}</span>
             </div>
             <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm flex flex-col gap-1 items-end justify-center">
                <button 
@@ -201,20 +249,24 @@ export const VaultPage: React.FC<VaultProps> = () => {
                 <tbody className="text-sm divide-y divide-zinc-800/50">
                   {loading ? (
                     <tr><td colSpan={7} className="px-4 py-8 text-center text-zinc-500">Loading keys...</td></tr>
+                  ) : loadError ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-red-400">{loadError}</td></tr>
+                  ) : paginatedKeys.length === 0 ? (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-zinc-500">No encryption keys yet.</td></tr>
                   ) : paginatedKeys.map((k) => (
                     <tr key={k.id} className="hover:bg-zinc-800/20 transition-colors">
                       <td className="px-4 py-3 font-medium text-zinc-200 flex items-center gap-2"><Key className="w-4 h-4 text-zinc-500" /> {k.name}</td>
-                      <td className="px-4 py-3"><span className="px-2 py-1 bg-zinc-800 rounded text-xs text-zinc-300 border border-zinc-700">{k.algo}</span></td>
+                      <td className="px-4 py-3"><span className="px-2 py-1 bg-zinc-800 rounded text-xs text-zinc-300 border border-zinc-700">{k.algorithm}</span></td>
                       <td className="px-4 py-3 text-zinc-300">{k.purpose}</td>
                       <td className="px-4 py-3">
                         {k.status === 'ACTIVE' ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/10 text-emerald-500">Active</span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-zinc-500/10 text-zinc-400">Disabled</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-zinc-500/10 text-zinc-400">{k.status}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">{new Date(k.created).toLocaleDateString()}</td>
-                      <td className="px-4 py-3 text-zinc-400 text-xs">{k.lastRotated !== '-' ? new Date(k.lastRotated).toLocaleDateString() : '-'}</td>
+                      <td className="px-4 py-3 text-zinc-400 text-xs">{formatDate(k.created_at)}</td>
+                      <td className="px-4 py-3 text-zinc-400 text-xs">{formatDate(k.last_rotated_at)}</td>
                       <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                         <button className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-emerald-400 transition" title="Encrypt"><Lock className="w-4 h-4" /></button>
                         <button className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-amber-400 transition" title="Decrypt"><Unlock className="w-4 h-4" /></button>

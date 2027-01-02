@@ -28,25 +28,6 @@ export const deductClientServiceCharge = (
 
     const desc = meta?.description || `${serviceName}${meta?.resourceId ? ` (${meta.resourceId.slice(-8)})` : ''} — Service Usage Charge`;
 
-    // Persist debit entry into local auditable ledger
-    try {
-      const localLedgerRaw = localStorage.getItem('aravanta_ledger');
-      const localLedger = localLedgerRaw ? JSON.parse(localLedgerRaw) : [];
-      const debitEntry = {
-        id: `led-deb-${Date.now().toString(36).toUpperCase()}`,
-        billing_account_id: 'ba-primary',
-        entry_type: 'DEBIT',
-        amount: Math.round(amount * 100) / 100,
-        currency: 'INR',
-        balance_after: currentCredits,
-        description: desc,
-        created_at: new Date().toISOString()
-      };
-      localStorage.setItem('aravanta_ledger', JSON.stringify([debitEntry, ...localLedger].slice(0, 50)));
-    } catch (e) {
-      console.warn('Could not write to local ledger:', e);
-    }
-
     // Dispatch global window event so Header, Billing, and other pages update reactively
     window.dispatchEvent(
       new CustomEvent('aravanta_credits_updated', {

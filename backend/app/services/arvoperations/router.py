@@ -194,17 +194,21 @@ def create_application(
             previous_version=None,
             replicas=body.replicas,
             target_replicas=body.replicas,
-            status="HEALTHY",
-            health_percent=100.0,
-            error_rate_percent=0.0,
-            cpu_usage_m=120,
-            memory_usage_mb=250,
-            p95_latency_ms=15.0,
-            requests_per_sec=120,
+            # Pre-deployment state: no provider driver has created the workload yet,
+            # so there are no live metrics or endpoints. The metric columns are
+            # nullable, so we store None rather than presenting invented
+            # measurements as if they were observed telemetry.
+            status="AWAITING_DEPLOYMENT",
+            health_percent=None,
+            error_rate_percent=None,
+            cpu_usage_m=None,
+            memory_usage_mb=None,
+            p95_latency_ms=None,
+            requests_per_sec=None,
             strategy=body.strategy,
             image=body.image,
             repository=body.repository,
-            endpoints=json.dumps([f"https://{body.name}.aravanta.cloud"]),
+            endpoints=json.dumps([]),
             ports=json.dumps(body.ports),
             env_vars=json.dumps(body.env_vars or {}),
             created_at=now_dt,
@@ -266,12 +270,14 @@ def scale_application(
 
     db_app.target_replicas = body.replicas
     db_app.replicas = body.replicas
+    # A scale request only updates the desired replica count. No provider driver
+    # confirmed the change, so we must NOT claim HEALTHY. Reflect an honest state.
     if body.replicas == 0:
         db_app.status = "STOPPED"
         db_app.health_percent = 0.0
     else:
-        db_app.status = "HEALTHY"
-        db_app.health_percent = 100.0
+        db_app.status = "AWAITING_DEPLOYMENT"
+        db_app.health_percent = None
     db.commit()
     db.refresh(db_app)
     app_dict = db_app.to_dict()
@@ -514,23 +520,25 @@ def rollback_deployment(
     if prev_dep:
         target_version = prev_dep.version
 
-    db_dep.status = "SUCCESSFUL"
-    db_dep.commit_message = f"Emergency rollback to {target_version}"
+    # No deploy driver performed this rollback, so it is only requested/pending —
+    # do NOT claim SUCCESSFUL or a healthy rollout.
+    db_dep.status = "ROLLBACK_REQUESTED"
+    db_dep.commit_message = f"Emergency rollback requested to {target_version}"
 
     db_app = db.query(ApplicationRecord).filter(ApplicationRecord.id == db_dep.application_id).first()
     if not db_app:
         db_app = db.query(ApplicationRecord).filter(ApplicationRecord.name == app_name).first()
     if db_app:
         db_app.version = target_version
-        db_app.status = "HEALTHY"
-        db_app.health_percent = 100.0
+        db_app.status = "AWAITING_DEPLOYMENT"
+        db_app.health_percent = None
 
     db.commit()
 
     emit_notification(
         db,
-        title=f"Rollback Completed: {deployment_id}",
-        message=f"Deployment '{deployment_id}' for {app_name} rolled back to stable release {target_version}.",
+        title=f"Rollback Requested: {deployment_id}",
+        message=f"Deployment '{deployment_id}' for {app_name} rollback to {target_version} requested; awaiting a deploy driver.",
         severity="WARNING",
         source="ArvOperations",
         user_id=current_user.id,
@@ -538,7 +546,7 @@ def rollback_deployment(
     )
 
     return {
-        "message": f"Successfully rolled back deployment {deployment_id} to {target_version}",
+        "message": f"Rollback requested for deployment {deployment_id} to {target_version}",
         "deployment_id": deployment_id,
         "target_version": target_version
     }
@@ -555,38 +563,11 @@ def list_containers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(ApplicationRecord)
-    if (current_user.role or "").strip().lower() not in ["superadmin", "admin"]:
-        query = query.filter(
-            (ApplicationRecord.user_id == current_user.id) |
-            (ApplicationRecord.workspace_id == current_user.workspace_id)
-        )
-    elif workspace_id:
-        query = query.filter(ApplicationRecord.workspace_id == workspace_id)
-
-    if app_name:
-        query = query.filter(ApplicationRecord.name == app_name)
-
-    apps = query.all()
-    containers = []
-    now = datetime.utcnow()
-    for a in apps:
-        rep_count = a.replicas if a.status != "STOPPED" else 0
-        for i in range(rep_count):
-            pod_id = f"pod-{a.name}-{i+1}"
-            containers.append({
-                "id": pod_id,
-                "name": f"{a.name}-pod-{i+1}",
-                "app_name": a.name,
-                "image": a.image,
-                "status": "RUNNING" if a.status == "HEALTHY" else a.status,
-                "restarts": 0,
-                "cpu_usage": f"{max(15, a.cpu_usage_m // max(1, rep_count))}m",
-                "memory_usage": f"{max(50, a.memory_usage_mb // max(1, rep_count))}MB",
-                "node": "node-us-east-1a",
-                "created_at": a.created_at.isoformat() + "Z" if a.created_at else now.isoformat() + "Z"
-            })
-    return containers
+    # A live pod inventory can only come from a real Kubernetes provider/cluster
+    # connection, which is not configured in this deployment. We return an honest
+    # empty list rather than synthesizing pods from replication counts (see
+    # AGENTS.md invariant #1 — no fabricated Kubernetes objects).
+    return []
 
 @router.post("/containers/{container_id}/restart", summary="Restart individual pod")
 def restart_container(
@@ -595,16 +576,15 @@ def restart_container(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["SuperAdmin", "Admin", "Operator", "Developer"])),
 ):
-    emit_notification(
-        db,
-        title="Pod Restarted",
-        message=f"Kubernetes pod '{container_id}' restart signal sent. Health probe passing.",
-        severity="INFO",
-        source="ArvOperations",
-        user_id=current_user.id,
-        workspace_id=current_user.workspace_id or "default",
+    # No Kubernetes provider is configured, so a pod restart cannot be performed
+    # or verified. Refuse honestly instead of emitting a fake success notification.
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Restart is unavailable: no Kubernetes provider is configured. "
+            "Provision a cluster and connect it before acting on pods."
+        ),
     )
-    return {"message": f"Pod {container_id} restart signal sent. Health probe passing."}
 
 @router.post("/containers/{container_id}/stop", summary="Stop individual pod")
 def stop_container(
@@ -613,16 +593,15 @@ def stop_container(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["SuperAdmin", "Admin", "Operator", "Developer"])),
 ):
-    emit_notification(
-        db,
-        title="Pod Stopped",
-        message=f"Kubernetes pod '{container_id}' received termination signal.",
-        severity="WARNING",
-        source="ArvOperations",
-        user_id=current_user.id,
-        workspace_id=current_user.workspace_id or "default",
+    # No Kubernetes provider is configured, so a pod stop cannot be performed or
+    # verified. Refuse honestly instead of emitting a fake success notification.
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Stop is unavailable: no Kubernetes provider is configured. "
+            "Provision a cluster and connect it before acting on pods."
+        ),
     )
-    return {"message": f"Pod {container_id} terminated."}
 
 @router.post("/containers/{container_id}/action", summary="Perform container action (start/stop/restart)")
 def container_action(
@@ -632,16 +611,15 @@ def container_action(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["SuperAdmin", "Admin", "Operator", "Developer"])),
 ):
-    emit_notification(
-        db,
-        title=f"Container {body.action.capitalize()}ed",
-        message=f"Container '{container_id}' action '{body.action}' completed successfully.",
-        severity="INFO",
-        source="ArvOperations",
-        user_id=current_user.id,
-        workspace_id=workspace_id or current_user.workspace_id or "default",
+    # No Kubernetes provider is configured, so no container action can be performed
+    # or verified. Refuse honestly instead of emitting a fake success notification.
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            f"Container action '{body.action}' is unavailable: no Kubernetes provider is configured. "
+            "Provision a cluster and connect it before acting on pods."
+        ),
     )
-    return {"message": f"Container {container_id} {body.action} executed successfully."}
 
 @router.get("/containers/{container_id}/logs", summary="Get logs for a specific pod")
 def get_container_logs(

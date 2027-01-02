@@ -40,7 +40,7 @@ interface IncidentItem {
   related_alerts: string[];
 }
 
-export const Incidents: React.FC<{ token: string | null }> = ({ token }) => {
+export const Incidents: React.FC<{ token: string | null; user?: any }> = ({ token, user }) => {
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -71,6 +71,13 @@ export const Incidents: React.FC<{ token: string | null }> = ({ token }) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
   };
+
+  // Commander / author is the currently authenticated user — never a hardcoded name.
+  const currentUserName = user?.full_name || user?.name || (user?.email ? String(user.email).split('@')[0] : '');
+  const currentUserRole = user?.role || user?.roles?.[0] || '';
+  const commanderLabel = currentUserName
+    ? `${currentUserName}${currentUserRole ? ` (${currentUserRole})` : ''}`
+    : '';
 
   const fetchIncidents = async () => {
     setLoading(true);
@@ -109,7 +116,7 @@ export const Incidents: React.FC<{ token: string | null }> = ({ token }) => {
           affected_services: servicesArray,
           summary: newIncidentSummary,
           initial_note: newIncidentSummary,
-          commander: 'Yash Baviskar (Lead SRE)'
+          commander: commanderLabel || undefined
         }),
         token
       });
@@ -157,7 +164,7 @@ export const Incidents: React.FC<{ token: string | null }> = ({ token }) => {
       await apiFetch(`/api/v1/operations/incidents/${selectedIncident.id}/timeline`, {
         method: 'POST',
         body: JSON.stringify({
-          author: 'Yash Baviskar (Incident Commander)',
+          author: commanderLabel || 'Unassigned',
           event: timelineNote,
           note: timelineNote,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
