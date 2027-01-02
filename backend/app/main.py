@@ -10,10 +10,6 @@ if str(_backend_root) not in sys.path:
 if str(_current_file.parent) not in sys.path:
     sys.path.insert(0, str(_current_file.parent))
 
-# Fallback for database configuration on serverless cold starts
-if not os.environ.get("DATABASE_URL"):
-    os.environ["DATABASE_URL"] = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-
 import logging
 import uuid
 import datetime
@@ -26,6 +22,7 @@ from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
 from app.core.config import settings
 from app.core.database import Base, engine, DATABASE_URL
+from app.core.log_redaction import install_redaction_filter
 from app.services.arvgate.router import router as arvgate_router
 from app.services.arvcompute.router import router as arvcompute_router
 from app.services.arvkube.router import router as arvkube_router
@@ -68,6 +65,9 @@ import app.billing.models
 import app.services.cloud_providers.models
 
 logger = logging.getLogger("aravanta.startup")
+
+# Strip credentials from any log record before it is emitted (invariant #5).
+install_redaction_filter()
 
 _is_sqlite = DATABASE_URL.startswith("sqlite")
 _is_postgres = DATABASE_URL.startswith("postgresql")
@@ -295,6 +295,52 @@ def health_check():
         "database": db_status,
         "database_engine": db_engine_type,
     }
+
+@app.get("/healthz", tags=["Health"])
+def liveness_probe():
+    """Liveness probe — process is up. Does not touch the database."""
+    return {"status": "ALIVE", "service": "Aravanta CloudOS API", "version": settings.VERSION}
+
+
+@app.get("/readyz", tags=["Health"])
+def readiness_probe():
+    """Readiness probe — verifies the database is reachable and reports provenance.
+
+    Returns 503 when the database is not reachable so orchestrators and load
+    balancers withhold traffic until the instance can actually serve requests.
+    """
+    db_status = "unknown"
+    db_engine_type = "postgresql" if _is_postgres else ("sqlite" if _is_sqlite else "unknown")
+    observed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    ready = False
+    try:
+        from app.core.database import SessionLocal
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+            db_status = "connected"
+            ready = True
+        except Exception as e:
+            db_status = f"error: {str(e)[:100]}"
+        finally:
+            db.close()
+    except Exception as e:
+        db_status = f"error: {str(e)[:100]}"
+
+    payload = {
+        "status": "READY" if ready else "NOT_READY",
+        "service": "Aravanta CloudOS Microservices API",
+        "version": settings.VERSION,
+        "database": db_status,
+        "database_engine": db_engine_type,
+        "source": "host",
+        "observed_at": observed_at,
+    }
+    if not ready:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content=payload)
+    return payload
+
 
 @app.api_route("/api/v1/operations/init-db", methods=["GET", "POST"], tags=["Operations"])
 def trigger_init_db():

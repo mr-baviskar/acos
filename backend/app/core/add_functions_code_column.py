@@ -2,8 +2,12 @@ import os
 import sys
 from sqlalchemy import create_engine, text
 
+
 def main():
-    database_url = os.environ.get("DATABASE_URL", "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require")
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url:
+        print("Skipped: DATABASE_URL is not configured.")
+        return
     engine = create_engine(database_url)
     with engine.connect() as conn:
         conn.execute(text("ALTER TABLE arv_functions ADD COLUMN IF NOT EXISTS code TEXT;"))

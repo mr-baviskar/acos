@@ -41,12 +41,14 @@ def _resolve_database_url(url: str) -> str:
             # Production PostgreSQL — use as-is
             logger.info("Using external PostgreSQL database on serverless.")
             return url
-        # No DATABASE_URL or it's SQLite — WARN but use /tmp SQLite as last resort
-        logger.warning(
-            "CRITICAL: No persistent DATABASE_URL configured on serverless! "
-            "Data WILL be lost on cold starts. Set DATABASE_URL to a PostgreSQL connection string."
+        # Fail fast: an ephemeral database loses all data on every cold start,
+        # which is far worse than a clear, actionable startup error.
+        raise RuntimeError(
+            "DATABASE_URL is not configured for this serverless deployment. "
+            "Set DATABASE_URL to a PostgreSQL connection string (Neon / Supabase / RDS) "
+            "in the hosting environment, then redeploy. Refusing to start against an "
+            "ephemeral SQLite database because all data would be lost on cold starts."
         )
-        return "sqlite:////tmp/aravanta_dev.db"
 
     # Local development: persist SQLite in data/ directory
     if not url or url.startswith("sqlite"):

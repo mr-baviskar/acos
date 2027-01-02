@@ -7,6 +7,32 @@ on:
     branches: [ main, develop ]
 
 jobs:
+  secret-scan:
+    name: Secret Leak Guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Fail on committed credentials
+        run: |
+          set -e
+          # Patterns that must never appear in source. Assembled from fragments
+          # so the scanner does not match itself. Keep the list narrow to avoid
+          # false positives that block healthy builds.
+          P1='neondb''_owner'
+          P2='npg''_[A-Za-z0-9]{10,}'
+          P3='aravanta_prod_live''_sec_key'
+          P4='(AK''IA|AS''IA)[0-9A-Z]{16}'
+          if grep -rInE "$P1|$P2|$P3|$P4" . \
+              --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=tests \
+              --exclude='test_*.py' 2>/dev/null; then
+            echo "::error::A hardcoded credential pattern was found. Move it to environment variables."
+            exit 1
+          fi
+          echo "No hardcoded credential patterns found."
+
   lint-and-test-backend:
     name: Backend Tests & Lint
     runs-on: ubuntu-latest
@@ -32,6 +58,27 @@ jobs:
         run: |
           pytest tests
 
+      - name: Boot smoke test (health + readiness)
+        working-directory: ./backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: sqlite:///./ci_smoke.db
+          ENVIRONMENT: development
+          SECRET_KEY: ci_smoke_secret_key_rotate_me_0123456789abcdefghij
+        run: |
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8111 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8111/healthz >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          echo "--- /healthz ---"
+          curl -fsS http://127.0.0.1:8111/healthz
+          echo ""
+          echo "--- /readyz ---"
+          curl -fsS http://127.0.0.1:8111/readyz
+          kill "$SERVER_PID"
+
   build-frontend:
     name: Frontend Build & Typecheck
     runs-on: ubuntu-latest
@@ -49,9 +96,21 @@ jobs:
         working-directory: ./frontend
         run: npm ci || npm install
 
+      - name: Typecheck Frontend
+        working-directory: ./frontend
+        run: npm run typecheck
+
       - name: Build Frontend Assets
         working-directory: ./frontend
         run: npm run build
+
+      - name: Verify PWA assets are built
+        working-directory: ./frontend
+        run: |
+          test -f dist/manifest.webmanifest
+          test -f dist/sw.js
+          test -f dist/icon-192.png
+          echo "PWA assets present in dist/."
 
   docker-build:
     name: Container Image Build Verification

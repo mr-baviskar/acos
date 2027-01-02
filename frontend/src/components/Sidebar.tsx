@@ -65,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'Core Platform',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, sublabel: 'Operations & Fleet Overview' },
-        { id: 'infrastructure', label: 'Resources', icon: Server, count: '24', sublabel: 'Containers, DBs, VMs, Nets' },
+        { id: 'infrastructure', label: 'Resources', icon: Server, sublabel: 'Containers, DBs, VMs, Nets' },
         { id: 'deployments', label: 'Deployments', icon: GitBranch, badge: 'CI/CD', sublabel: 'Pipelines & Releases' },
         { id: 'automation', label: 'IaC Blueprints', icon: Code2, badge: 'IaC', sublabel: 'Infrastructure as Code' },
       ]
@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'monitoring', label: 'Monitoring', icon: Activity, sublabel: 'Prometheus & Grafana Metrics' },
         { id: 'logs', label: 'Logs Explorer', icon: FileText, sublabel: 'Live Tail & Severity Streams' },
-        { id: 'alerts', label: 'Alerts', icon: Bell, badge: '1 firing' },
+        { id: 'alerts', label: 'Alerts', icon: Bell },
         { id: 'incidents', label: 'Incidents', icon: ShieldAlert, sublabel: 'War-Room Command' },
       ]
     },

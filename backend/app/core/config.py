@@ -9,11 +9,20 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
 
+    ENVIRONMENT: str = "development"
+
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
-    DATABASE_URL: str = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    # Primary application database. Empty means local SQLite development.
+    # Production / serverless deployments MUST set this to a PostgreSQL URL.
+    DATABASE_URL: str = ""
+
+    # Managed PostgreSQL admin URL used by ArvDB to provision databases
+    # (CREATE/DROP DATABASE|SCHEMA). Leave empty to disable managed
+    # provisioning; ArvDB then reports AWAITING_PROVIDER_SETUP.
+    MANAGED_POSTGRES_URL: str = ""
 
     REDIS_URL: str = "redis://localhost:6379/0"
 

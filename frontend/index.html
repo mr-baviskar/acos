@@ -9,6 +9,14 @@
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="format-detection" content="telephone=no, email=no, address=no" />
 
+    <!-- Mobile / PWA: installable home-screen app -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Aravanta" />
+
     <title>Aravanta CloudOS - Unified Multi-Cloud Control Plane</title>
     <meta name="description" content="Aravanta CloudOS is the unified control plane for multi-cloud infrastructure. Provision VMs and Kubernetes, ship code with GitOps safety gates, stream sub-second telemetry, triage alerts, and auto-recover incidents from a single pane of glass." />
     <meta name="keywords" content="cloud infrastructure, kubernetes, devops, gitops, sre, multi-cloud, vms, object storage, managed databases, ci/cd, monitoring, observability" />

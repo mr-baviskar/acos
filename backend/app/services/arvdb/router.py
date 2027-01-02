@@ -92,8 +92,16 @@ import re
 from urllib.parse import urlparse
 from sqlalchemy import create_engine, text
 from app.core.crypto import PLATFORM_MASTER_KEY, encrypt_aes256gcm
+from app.core.config import settings
 
-NEON_DATABASE_URL = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+
+def _managed_postgres_url() -> str:
+    """Admin PostgreSQL URL used to provision managed ArvDB databases.
+
+    Empty until the operator configures MANAGED_POSTGRES_URL. When empty,
+    ArvDB reports AWAITING_PROVIDER_SETUP instead of inventing a connection.
+    """
+    return settings.MANAGED_POSTGRES_URL
 
 @router.post("/instances", status_code=201)
 def create_database(
@@ -105,7 +113,9 @@ def create_database(
     db_id = f"arv-db-{hashlib.md5(f'{req.name}-{datetime.utcnow().timestamp()}'.encode()).hexdigest()[:8]}"
     
     is_postgres = req.engine.startswith("PostgreSQL")
-    
+    managed_url = _managed_postgres_url()
+    can_provision = is_postgres and bool(managed_url)
+
     status = "AVAILABLE"
     endpoint = None
     port = None
@@ -113,9 +123,9 @@ def create_database(
     iops = None
     storage_used_gb = 0.0
     credentials_encrypted = None
-    
-    if is_postgres:
-        parsed = urlparse(NEON_DATABASE_URL)
+
+    if can_provision:
+        parsed = urlparse(managed_url)
         real_host = parsed.hostname
         real_port = parsed.port or 5432
         default_db_name = parsed.path.lstrip("/")
@@ -126,7 +136,7 @@ def create_database(
         
         password = ''.join(random.choices(string.ascii_letters + string.digits, k=32))
         
-        engine_pg = create_engine(NEON_DATABASE_URL)
+        engine_pg = create_engine(managed_url)
         real_db_name = None
         
         try:
@@ -146,7 +156,7 @@ def create_database(
                 size_bytes = res.scalar() or 0
                 storage_used_gb = size_bytes / (1024**3)
             except Exception:
-                storage_used_gb = 0.01
+                storage_used_gb = 0.0
         t1 = time.monotonic()
         
         real_ping_ms = round((t1 - t0) * 1000, 2)
@@ -161,12 +171,15 @@ def create_database(
         endpoint = real_host
         port = str(real_port)
         latency_ms = real_ping_ms
-        storage_used_gb = max(0.01, round(storage_used_gb, 2))
+        storage_used_gb = max(0.0, round(storage_used_gb, 2))
         message = f"Managed database '{req.name}' ({req.engine}) provisioned in region {req.region}."
         
     else:
         status = "AWAITING_PROVIDER_SETUP"
-        message = "MySQL/Redis/MongoDB engines require external cloud provider credentials (AWS RDS or GCP Cloud SQL). Configure credentials in Settings -> Cloud Providers to provision."
+        if is_postgres:
+            message = "PostgreSQL managed provisioning is not configured. Set MANAGED_POSTGRES_URL (Settings -> Cloud Providers) to provision a real database."
+        else:
+            message = "MySQL/Redis/MongoDB engines require external cloud provider credentials (AWS RDS or GCP Cloud SQL). Configure credentials in Settings -> Cloud Providers to provision."
     
     instance = DatabaseInstance(
         id=db_id,
@@ -181,14 +194,14 @@ def create_database(
         status="PROVISIONING",
         endpoint=endpoint,
         port=port,
-        connection_count=1 if is_postgres else 0,
-        max_connections=200 if is_postgres else 0,
+        connection_count=1 if can_provision else 0,
+        max_connections=200 if can_provision else 0,
         latency_ms=latency_ms,
         iops=iops,
         credentials_encrypted=credentials_encrypted,
         created_at=datetime.utcnow(),
     )
-    if is_postgres and real_db_name:
+    if can_provision and real_db_name:
         transition_resource_state(
             instance,
             target_state="AVAILABLE",
@@ -201,7 +214,7 @@ def create_database(
             instance,
             target_state="AWAITING_PROVIDER_SETUP",
             state_source="registry-only",
-            last_error="MySQL/Redis/MongoDB engines require external cloud provider credentials (AWS RDS or GCP Cloud SQL)."
+            last_error=message
         )
     db.add(instance)
     db.commit()
@@ -348,12 +361,15 @@ def delete_database(
     
     if instance.engine.startswith("PostgreSQL") and instance.credentials_encrypted:
         from app.core.crypto import PLATFORM_MASTER_KEY, decrypt_aes256gcm
+        managed_url = _managed_postgres_url()
         try:
+            if not managed_url:
+                raise RuntimeError("MANAGED_POSTGRES_URL is not configured; nothing to drop at the provider.")
             creds_json = decrypt_aes256gcm(PLATFORM_MASTER_KEY, instance.credentials_encrypted)
             creds = json.loads(creds_json)
             real_db_name = creds["real_db_name"]
-            
-            engine_pg = create_engine(NEON_DATABASE_URL)
+
+            engine_pg = create_engine(managed_url)
             if "?currentSchema=" in real_db_name:
                 schema_name = real_db_name.split("?currentSchema=")[1]
                 with engine_pg.begin() as conn:

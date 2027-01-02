@@ -34,6 +34,8 @@ from app.core.cloud_models import (
     ComputeInstance, KubeCluster, StorageBucket, DatabaseInstance, PaymentMethodRecord, InvoiceRecord,
     IncidentRecord, AlertRecord, WorkflowRecord
 )
+from app.core.state_guard import transition_resource_state
+from app.core.config import settings
 
 router = APIRouter(prefix="/api/v1/operations", tags=["ArvOperations — Cloud Platform Operations"])
 
@@ -1229,6 +1231,8 @@ def provision_resource(
     if "db" in type_str or "database" in type_str:
         res_id = f"db-{uuid.uuid4().hex[:8]}"
         is_pg = "postgres" in type_str
+        # This generic path performs no provider call, so it must never claim
+        # AVAILABLE. Real provisioning goes through ArvDB (/api/v1/db/instances).
         new_db = DatabaseInstance(
             id=res_id,
             user_id=current_user.id,
@@ -1238,14 +1242,20 @@ def provision_resource(
             tier="db.arv.medium",
             region=body.region or "ap-south-1a",
             storage_gb=100,
-            storage_used_gb=0.01 if is_pg else 0.0,
-            status="AVAILABLE" if is_pg else "AWAITING_PROVIDER_SETUP",
-            endpoint="ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech" if is_pg else None,
-            port="5432" if is_pg else None,
+            storage_used_gb=0.0,
+            status="AWAITING_PROVIDER_SETUP",
+            endpoint=None,
+            port=None,
             connection_count=0,
-            max_connections=100,
-            latency_ms=1.5 if is_pg else None,
+            max_connections=0,
+            latency_ms=None,
             created_at=datetime.utcnow()
+        )
+        transition_resource_state(
+            new_db,
+            target_state="AWAITING_PROVIDER_SETUP",
+            state_source="registry-only",
+            last_error="Provision a real managed database via ArvDB (POST /api/v1/db/instances).",
         )
         db.add(new_db)
         db.commit()
@@ -1344,7 +1354,10 @@ def provision_resource(
         db.refresh(new_vm)
         category_name = "Compute VM"
 
-    res_status = "AWAITING_PROVIDER_SETUP" if category_name in ["Compute VM", "Kubernetes Cluster"] else ("AVAILABLE" if category_name in ["Managed Database", "Object Storage"] else "AWAITING_DEPLOYMENT")
+    # No provider call occurred in this path, so no resource may be reported
+    # as AVAILABLE. Microservices await deployment; everything else awaits a
+    # provider.
+    res_status = "AWAITING_DEPLOYMENT" if category_name == "Microservice" else "AWAITING_PROVIDER_SETUP"
     new_res = {
         "id": res_id,
         "name": clean_name,
@@ -1354,7 +1367,7 @@ def provision_resource(
         "env": body.env,
         "status": res_status,
         "specs": body.specs,
-        "uptime": "100.0%" if res_status == "AVAILABLE" else "0.0% (Awaiting Provider)",
+        "uptime": None,
         "tags": body.tags or {"env": body.env}
     }
 
@@ -1377,42 +1390,23 @@ def restart_resource(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["SuperAdmin", "Admin", "Operator", "Developer"])),
 ):
-    vm = db.query(ComputeInstance).filter(ComputeInstance.id == res_id).first()
-    if vm:
-        vm.status = "RUNNING"
-        db.commit()
-        name = vm.name
-    else:
-        k8s = db.query(KubeCluster).filter(KubeCluster.id == res_id).first()
-        if k8s:
-            k8s.status = "ACTIVE"
-            db.commit()
-            name = k8s.name
-        else:
-            db_inst = db.query(DatabaseInstance).filter(DatabaseInstance.id == res_id).first()
-            if db_inst:
-                db_inst.status = "AVAILABLE"
-                db.commit()
-                name = db_inst.name
-            else:
-                app = db.query(ApplicationRecord).filter(ApplicationRecord.id == res_id).first()
-                if app:
-                    app.status = "HEALTHY"
-                    db.commit()
-                    name = app.name
-                else:
-                    name = res_id
-
-    emit_notification(
-        db,
-        title="Infrastructure Restarted",
-        message=f"Infrastructure node '{name}' restarted successfully.",
-        severity="INFO",
-        source="ArvOperations",
-        user_id=current_user.id,
-        workspace_id=current_user.workspace_id or "default",
+    # This generic operations path wires no provider driver, so it can neither
+    # perform nor verify a restart. Refuse honestly instead of faking success.
+    exists = (
+        db.query(ComputeInstance).filter(ComputeInstance.id == res_id).first()
+        or db.query(KubeCluster).filter(KubeCluster.id == res_id).first()
+        or db.query(DatabaseInstance).filter(DatabaseInstance.id == res_id).first()
+        or db.query(ApplicationRecord).filter(ApplicationRecord.id == res_id).first()
     )
-    return {"message": f"Resource {name} restarted successfully."}
+    if not exists:
+        raise HTTPException(status_code=404, detail=f"Resource {res_id} not found")
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Restart is unavailable: no provider driver is configured for this operations path. "
+            "Use the service console (ArvCompute / ArvKube / ArvDB) to act on a provisioned resource."
+        ),
+    )
 
 @router.post("/infrastructure/{res_id}/stop", summary="Halt infrastructure resource")
 def stop_resource(
@@ -1421,42 +1415,23 @@ def stop_resource(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(["SuperAdmin", "Admin", "Operator", "Developer"])),
 ):
-    vm = db.query(ComputeInstance).filter(ComputeInstance.id == res_id).first()
-    if vm:
-        vm.status = "STOPPED"
-        db.commit()
-        name = vm.name
-    else:
-        k8s = db.query(KubeCluster).filter(KubeCluster.id == res_id).first()
-        if k8s:
-            k8s.status = "STOPPED"
-            db.commit()
-            name = k8s.name
-        else:
-            db_inst = db.query(DatabaseInstance).filter(DatabaseInstance.id == res_id).first()
-            if db_inst:
-                db_inst.status = "STOPPED"
-                db.commit()
-                name = db_inst.name
-            else:
-                app = db.query(ApplicationRecord).filter(ApplicationRecord.id == res_id).first()
-                if app:
-                    app.status = "STOPPED"
-                    db.commit()
-                    name = app.name
-                else:
-                    name = res_id
-
-    emit_notification(
-        db,
-        title="Infrastructure Halted",
-        message=f"Infrastructure node '{name}' has been stopped.",
-        severity="WARNING",
-        source="ArvOperations",
-        user_id=current_user.id,
-        workspace_id=current_user.workspace_id or "default",
+    # No provider driver is wired into this generic path, so a stop cannot be
+    # performed or verified. Refuse honestly instead of faking success.
+    exists = (
+        db.query(ComputeInstance).filter(ComputeInstance.id == res_id).first()
+        or db.query(KubeCluster).filter(KubeCluster.id == res_id).first()
+        or db.query(DatabaseInstance).filter(DatabaseInstance.id == res_id).first()
+        or db.query(ApplicationRecord).filter(ApplicationRecord.id == res_id).first()
     )
-    return {"message": f"Resource {name} halted."}
+    if not exists:
+        raise HTTPException(status_code=404, detail=f"Resource {res_id} not found")
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            "Stop is unavailable: no provider driver is configured for this operations path. "
+            "Use the service console (ArvCompute / ArvKube / ArvDB) to act on a provisioned resource."
+        ),
+    )
 
 @router.delete("/infrastructure/{res_id}", summary="Decommission infrastructure resource")
 def decommission_resource(

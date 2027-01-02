@@ -11,10 +11,6 @@ for _p in [_file_dir, _file_dir / "backend", _file_dir.parent, _file_dir.parent 
     if _p.exists() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-# Database fallback
-if not os.environ.get("DATABASE_URL"):
-    os.environ["DATABASE_URL"] = "postgresql://neondb_owner:npg_rJL0kIVv7Xuj@ep-small-pond-a5i9ohyh-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-
 _real_app = None
 _boot_error = None
 try:
