@@ -105,9 +105,6 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
                 <div className="text-slate-400 pl-5">
                   Requested Path: <span className="text-brandGold-400">{currentPath}</span>
                 </div>
-                <div className="text-slate-500 pl-5 text-[10px]">
-                  Tracing ID: arv-trace-node-mumbai • Region: in-south-1 (Mumbai)
-                </div>
               </CardBody>
             </Card>
           </motion.div>

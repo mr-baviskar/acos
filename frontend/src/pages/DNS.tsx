@@ -338,9 +338,9 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
             <Shield className="w-4 h-4 text-blue-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-zinc-900 dark:text-white">
-            100%
+            —
           </p>
-          <p className="text-xs text-zinc-500 mt-1">32 edge edge POP locations</p>
+          <p className="text-xs text-zinc-500 mt-1">Not measured</p>
         </div>
 
         <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-sm">
@@ -349,9 +349,9 @@ export const DNS: React.FC<DNSProps> = ({ token }) => {
             <Server className="w-4 h-4 text-purple-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-zinc-900 dark:text-white">
-            &lt; 1.2s
+            —
           </p>
-          <p className="text-xs text-zinc-500 mt-1">Real-time edge cache sync</p>
+          <p className="text-xs text-zinc-500 mt-1">Not measured</p>
         </div>
       </div>
 

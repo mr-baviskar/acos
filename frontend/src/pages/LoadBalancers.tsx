@@ -229,9 +229,9 @@ export const LoadBalancers: React.FC<LoadBalancersProps> = ({ token }) => {
             <Activity className="w-4 h-4 text-amber-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-zinc-900 dark:text-white">
-            100%
+            —
           </p>
-          <p className="text-xs text-zinc-500 mt-1">Healthy target instances</p>
+          <p className="text-xs text-zinc-500 mt-1">Not measured</p>
         </div>
 
         <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-sm">
@@ -240,9 +240,9 @@ export const LoadBalancers: React.FC<LoadBalancersProps> = ({ token }) => {
             <Layers className="w-4 h-4 text-purple-500" />
           </div>
           <p className="mt-2 text-2xl font-bold text-zinc-900 dark:text-white">
-            &lt; 2.4 ms
+            —
           </p>
-          <p className="text-xs text-zinc-500 mt-1">P95 round-trip gateway</p>
+          <p className="text-xs text-zinc-500 mt-1">Not measured</p>
         </div>
       </div>
 

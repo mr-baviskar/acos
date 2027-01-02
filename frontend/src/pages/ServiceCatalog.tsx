@@ -478,9 +478,9 @@ export const ServiceCatalog: React.FC<ServiceCatalogProps> = ({ token, onNavigat
           </div>
           <div>
             <span className="text-slate-400 block text-[11px]">PLATFORM STATUS</span>
-            <span className="text-emerald-400 font-bold flex items-center gap-1.5 mt-0.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              100% Operational
+            <span className="text-slate-400 font-semibold flex items-center gap-1.5 mt-0.5">
+              <span className="w-2 h-2 rounded-full bg-slate-500" />
+              Not measured
             </span>
           </div>
           <div>

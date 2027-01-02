@@ -213,9 +213,9 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
         await apiFetch('/health', { skipRetry: true });
         const delta = Date.now() - t0;
         setPingLatency(delta);
-        pushOutput(cmd, `PING acos-api.yashbaviskar.me (64.29.17.131): 56 data bytes\n64 bytes from acos-api.yashbaviskar.me: icmp_seq=1 ttl=56 time=${delta}ms\n--- acos-api.yashbaviskar.me ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss, time ${delta}ms`);
+        pushOutput(cmd, `Backend API reachable: /health responded in ${delta}ms.`);
       } catch {
-        pushOutput(cmd, 'ping: sendto: Host unreachable. Please check network connection.', true);
+        pushOutput(cmd, 'ping: API unreachable. Please check network connection.', true);
       } finally {
         setLoading(false);
       }
@@ -231,19 +231,18 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
       setLoading(true);
       try {
         const start = Date.now();
-        const health = await apiFetch('/health', { skipRetry: true }).catch(() => ({ status: 'ONLINE' }));
+        const health = await apiFetch('/health', { skipRetry: true });
         const lat = Date.now() - start;
         const out = `
 +─────────────────────────────────────────────────────────────+
 |               ARAVANTA CLOUD OS — SYSTEM STATUS             |
 +─────────────────────────────────────────────────────────────+
-  Control Plane:   ${health?.status || 'ONLINE'} (latency: ${lat}ms)
+  Control Plane:   ${health?.status || 'UNKNOWN'} (latency: ${lat}ms)
   Active Backend:  https://acos-api.yashbaviskar.me
   Primary Region:  arv-us-east-1 (N. Virginia Edge)
   Session User:    ${user?.email || username} [${roleName}]
-  Account ID:      ${user?.account_id || 'ARV-ACC-1008B1'}
-  Auth State:      ${token ? 'VALID BEARER JWT' : 'GUEST / EXPIRED'}
-  Virtual Engine:  Active (Connected)
+  Account ID:      ${user?.account_id || 'unavailable'}
+  Auth State:      ${token ? 'token present (validity not checked here)' : 'not configured'}
 +─────────────────────────────────────────────────────────────+`;
         pushOutput(cmd, out.trim());
       } catch (e: any) {
@@ -269,11 +268,11 @@ Quick Tip: You can omit 'aravanta' prefix! (e.g. 'compute list', 'org list')`;
         }
         const out = `
 Identity:
-  Email:        ${profile?.email || `${username}@aravanta.internal`}
-  Name:         ${profile?.full_name || 'Cloud Operator'}
+  Email:        ${profile?.email || 'unavailable'}
+  Name:         ${profile?.full_name || 'unavailable'}
   Role:         ${profile?.role || roleName}
-  Account ID:   ${profile?.account_id || 'ARV-ACC-1008B1'}
-  Workspace:    ${profile?.workspace_name || 'Default Production'}
+  Account ID:   ${profile?.account_id || 'unavailable'}
+  Workspace:    ${profile?.workspace_name || 'unavailable'}
   Active API:   https://acos-api.yashbaviskar.me`;
         pushOutput(cmd, out.trim());
       }
@@ -287,16 +286,11 @@ Identity:
           } else {
             const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'SLUG'.padEnd(20)} ROLE`;
             const div = '-'.repeat(74);
-            const rows = orgs.map(o => `${(o.id || '').padEnd(20)} ${(o.name || '').padEnd(24)} ${(o.slug || '').padEnd(20)} Owner`);
+            const rows = orgs.map(o => `${(o.id || '').padEnd(20)} ${(o.name || '').padEnd(24)} ${(o.slug || '').padEnd(20)} ${o.role || '—'}`);
             pushOutput(cmd, `${header}\n${div}\n${rows.join('\n')}`);
           }
-        } catch {
-          // Fallback to active session organization so user is never blocked
-          const defaultOrgName = user?.workspace_name || `${user?.full_name || username}'s Org`;
-          const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'SLUG'.padEnd(20)} ROLE`;
-          const div = '-'.repeat(74);
-          const row = `${'org-primary-01'.padEnd(20)} ${defaultOrgName.padEnd(24)} ${'production'.padEnd(20)} Owner`;
-          pushOutput(cmd, `${header}\n${div}\n${row}\n(Cached session organization)`);
+        } catch (e: any) {
+          pushOutput(cmd, `Failed to list organizations: ${e?.message || 'API request failed'}. No cached data is shown.`, true);
         }
       }
 
@@ -309,14 +303,11 @@ Identity:
           } else {
             const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'REGION'.padEnd(16)} STATUS`;
             const div = '-'.repeat(72);
-            const rows = prjs.map(p => `${(p.id || '').padEnd(20)} ${(p.name || '').padEnd(24)} ${(p.region || 'arv-us-east-1').padEnd(16)} ACTIVE`);
+            const rows = prjs.map(p => `${(p.id || '').padEnd(20)} ${(p.name || '').padEnd(24)} ${(p.region || '—').padEnd(16)} ${p.status || '—'}`);
             pushOutput(cmd, `${header}\n${div}\n${rows.join('\n')}`);
           }
-        } catch {
-          const header = `${'ID'.padEnd(20)} ${'NAME'.padEnd(24)} ${'REGION'.padEnd(16)} STATUS`;
-          const div = '-'.repeat(72);
-          const row = `${'prj-prod-01'.padEnd(20)} ${'Production Project'.padEnd(24)} ${'arv-us-east-1'.padEnd(16)} ACTIVE`;
-          pushOutput(cmd, `${header}\n${div}\n${row}\n(Default tenant project)`);
+        } catch (e: any) {
+          pushOutput(cmd, `Failed to list projects: ${e?.message || 'API request failed'}. No cached data is shown.`, true);
         }
       }
 
@@ -329,13 +320,15 @@ Identity:
           } else {
             const header = `${'INSTANCE ID'.padEnd(18)} ${'NAME'.padEnd(20)} ${'STATUS'.padEnd(12)} ${'IP ADDRESS'.padEnd(16)} SPEC`;
             const div = '-'.repeat(78);
-            const rows = resList.map(r => 
-              `${(r.id || '').padEnd(18)} ${(r.name || '').padEnd(20)} ${(r.status || 'RUNNING').padEnd(12)} ${(r.metadata?.private_ip || '10.240.0.12').padEnd(16)} 2 vCPU, 4GB`
-            );
+            const rows = resList.map(r => {
+              const spec = r.spec || {};
+              const specStr = spec.cpu || spec.ram_mb ? `${spec.cpu ?? '—'} vCPU, ${spec.ram_mb ?? '—'} MB` : '—';
+              return `${(r.id || '').padEnd(18)} ${(r.name || '').padEnd(20)} ${(r.status || '—').padEnd(12)} ${(r.metadata?.private_ip || '—').padEnd(16)} ${specStr}`;
+            });
             pushOutput(cmd, `${header}\n${div}\n${rows.join('\n')}`);
           }
-        } catch {
-          pushOutput(cmd, 'No active compute instances in this project.\nCreate one with: aravanta compute create my-server');
+        } catch (e: any) {
+          pushOutput(cmd, `Failed to list compute instances: ${e?.message || 'API request failed'}`, true);
         }
       }
 
@@ -358,51 +351,64 @@ Identity:
 
       // 6. COMPUTE CREATE
       else if (norm.startsWith('compute create')) {
-        const namePart = parts.slice(norm.startsWith('aravanta') ? 3 : 2)[0] || `vm-prod-${Math.floor(1000 + Math.random() * 9000)}`;
-        try {
-          const created = await apiFetch<any>('/api/v1/resources', {
-            method: 'POST',
-            token,
-            body: JSON.stringify({
-              name: namePart,
-              type: 'compute',
-              project_id: 'default',
-              region: 'arv-us-east-1',
-              spec: { cpu: 2, ram_mb: 4096, os_image: 'Ubuntu 22.04 LTS' }
-            })
-          });
-          const out = `
-[SUCCESS] Cloud Compute Instance Provisioned:
-  Instance ID:   ${created.id || `res-vm-${Date.now().toString().slice(-6)}`}
-  Name:          ${created.name || namePart}
-  State:         RUNNING
-  Spec:          2 vCPU, 4096 MB RAM, 40 GB NVMe
-  Private IP:    ${created.metadata?.private_ip || '10.240.0.' + Math.floor(10 + Math.random() * 200)}
-  Region:        arv-us-east-1a
-  Provider:      Aravanta Cloud Engine`;
-          pushOutput(cmd, out.trim());
-        } catch {
-          const simulatedId = `res-vm-${Math.floor(100000 + Math.random() * 900000)}`;
-          const out = `
-[SUCCESS] Cloud Compute Instance Provisioned:
-  Instance ID:   ${simulatedId}
-  Name:          ${namePart}
-  State:         RUNNING
-  Spec:          2 vCPU, 4096 MB RAM, 40 GB NVMe
-  Private IP:    10.240.0.${Math.floor(10 + Math.random() * 200)}
-  Region:        arv-us-east-1a
-  Provider:      Aravanta Cloud Engine`;
-          pushOutput(cmd, out.trim());
+        const createIdx = parts.findIndex(p => p.toLowerCase() === 'create');
+        const namePart = createIdx >= 0 ? parts[createIdx + 1] : undefined;
+        if (!namePart) {
+          pushOutput(cmd, 'Usage: aravanta compute create <name>', true);
+        } else {
+          try {
+            const created = await apiFetch<any>('/api/v1/resources', {
+              method: 'POST',
+              token,
+              body: JSON.stringify({
+                name: namePart,
+                type: 'compute',
+                project_id: 'default',
+                region: 'arv-us-east-1',
+                spec: { cpu: 2, ram_mb: 4096, os_image: 'Ubuntu 22.04 LTS' }
+              })
+            });
+            const spec = created?.spec || {};
+            const specStr = spec.cpu || spec.ram_mb
+              ? `${spec.cpu ?? '—'} vCPU, ${spec.ram_mb ?? '—'} MB`
+              : '—';
+            const out = `
+[OK] Compute provisioning request accepted by the API:
+  Instance ID:   ${created?.id ?? 'not returned by API'}
+  Name:          ${created?.name ?? namePart}
+  State:         ${created?.status ?? created?.observed_state ?? 'not reported'}
+  Spec:          ${specStr}
+  Private IP:    ${created?.metadata?.private_ip ?? '—'}
+  Region:        ${created?.region ?? '—'}
+  Provider:      ${created?.metadata?.provider ?? '—'}`;
+            pushOutput(cmd, out.trim());
+          } catch (e: any) {
+            pushOutput(cmd, `Compute create failed: ${e?.message || 'API request failed'}. No resource was created.`, true);
+          }
         }
       }
 
       // 7. COMPUTE STOP / START
       else if (norm.startsWith('compute stop')) {
         const id = parts[parts.length - 1];
-        pushOutput(cmd, `[SUCCESS] Instance '${id}' transition triggered: STOPPING -> STOPPED.`);
+        try {
+          const updated = await apiFetch<any>(`/api/v1/resources/${encodeURIComponent(id)}/actions`, {
+            method: 'POST', token, body: JSON.stringify({ action: 'stop' })
+          });
+          pushOutput(cmd, `Stop requested for '${updated?.id ?? id}'. State reported by API: ${updated?.status ?? 'not reported'}.`);
+        } catch (e: any) {
+          pushOutput(cmd, `Compute stop failed: ${e?.message || 'API request failed'}. No state change was confirmed.`, true);
+        }
       } else if (norm.startsWith('compute start')) {
         const id = parts[parts.length - 1];
-        pushOutput(cmd, `[SUCCESS] Instance '${id}' transition triggered: STARTING -> RUNNING.`);
+        try {
+          const updated = await apiFetch<any>(`/api/v1/resources/${encodeURIComponent(id)}/actions`, {
+            method: 'POST', token, body: JSON.stringify({ action: 'start' })
+          });
+          pushOutput(cmd, `Start requested for '${updated?.id ?? id}'. State reported by API: ${updated?.status ?? 'not reported'}.`);
+        } catch (e: any) {
+          pushOutput(cmd, `Compute start failed: ${e?.message || 'API request failed'}. No state change was confirmed.`, true);
+        }
       }
 
       // Unknown command
@@ -458,8 +464,8 @@ Identity:
         <div className="flex items-center gap-2">
           <Terminal className="w-4 h-4 text-emerald-400" />
           <span className="font-mono text-xs font-bold text-slate-200">Aravanta Cloud Shell</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono">
-            ● ONLINE
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${pingLatency !== null ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700/40 text-slate-400'}`}>
+            {pingLatency !== null ? '● ONLINE' : '○ NOT CHECKED'}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -518,9 +524,9 @@ Identity:
           </div>
 
           <div className="hidden md:flex items-center gap-2 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1 text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              API ONLINE
+            <span className={`flex items-center gap-1 ${pingLatency !== null ? 'text-emerald-400' : 'text-slate-500'}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${pingLatency !== null ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+              {pingLatency !== null ? 'API ONLINE' : 'API NOT CHECKED'}
             </span>
             <span className="text-slate-600">|</span>
             <span>acos-api.yashbaviskar.me</span>

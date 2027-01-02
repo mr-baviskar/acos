@@ -40,49 +40,6 @@ interface AlertRuleDefault {
   enabled: boolean;
 }
 
-const PRE_TUNED_ALERT_DEFAULTS: AlertRuleDefault[] = [
-  {
-    id: 'def-rule-01',
-    name: 'High CPU Saturation',
-    target: 'All Compute Instances & Containers',
-    condition: 'CPU utilization > 85% sustained for 5m',
-    severity: 'WARNING',
-    enabled: true,
-  },
-  {
-    id: 'def-rule-02',
-    name: 'Memory Out-Of-Memory (OOM) Danger',
-    target: 'All Microservices & Pods',
-    condition: 'RAM resident memory > 90% sustained for 3m',
-    severity: 'CRITICAL',
-    enabled: true,
-  },
-  {
-    id: 'def-rule-03',
-    name: 'Elevated P95 Ingress Latency',
-    target: 'Edge Router & API Gateway',
-    condition: 'P95 response time > 800ms over 2m window',
-    severity: 'WARNING',
-    enabled: true,
-  },
-  {
-    id: 'def-rule-04',
-    name: 'HTTP 5xx Error Spike',
-    target: 'All Production Ingress Routes',
-    condition: 'HTTP 5xx rate > 2.0% of requests over 3m',
-    severity: 'CRITICAL',
-    enabled: true,
-  },
-  {
-    id: 'def-rule-05',
-    name: 'Persistent Disk Volume Exhaustion',
-    target: 'Managed PostgreSQL & Redis',
-    condition: 'Storage volume space < 15% remaining',
-    severity: 'CRITICAL',
-    enabled: true,
-  },
-];
-
 export const Alerts: React.FC<{ token: string | null; onNavigate?: (tab: string) => void }> = ({ token, onNavigate }) => {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +49,7 @@ export const Alerts: React.FC<{ token: string | null; onNavigate?: (tab: string)
   const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'active' | 'defaults'>('active');
-  const [defaultRules, setDefaultRules] = useState<AlertRuleDefault[]>(PRE_TUNED_ALERT_DEFAULTS);
+  const [defaultRules, setDefaultRules] = useState<AlertRuleDefault[]>([]);
 
   // Sorting & Pagination state
   const [sortField, setSortField] = useState<string>('fired_at');
@@ -302,16 +259,23 @@ export const Alerts: React.FC<{ token: string | null; onNavigate?: (tab: string)
                 Pre-Tuned Out-of-the-Box Alert Defaults
               </h3>
               <p className="text-slate-500 text-[11px] mt-0.5">
-                Every newly created compute instance, database, or container arrives pre-configured with active baseline rules — edit or disable anytime
+                Baseline alert rules reported by the monitoring backend. Rules are listed here once they are configured — none are seeded automatically
               </p>
             </div>
             <span className="px-3 py-1 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              5 Active Baselines
+              {defaultRules.filter(r => r.enabled).length} Active Baselines
             </span>
           </div>
 
           <div className="space-y-3">
-            {defaultRules.map((rule) => (
+            {defaultRules.length === 0 ? (
+              <div className="p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center">
+                <p className="text-xs text-slate-500">
+                  No baseline alert rules configured. Create a rule to monitor your resources.
+                </p>
+              </div>
+            ) : (
+              defaultRules.map((rule) => (
               <div
                 key={rule.id}
                 className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -349,7 +313,8 @@ export const Alerts: React.FC<{ token: string | null; onNavigate?: (tab: string)
                   </label>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       ) : (

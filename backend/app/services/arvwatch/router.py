@@ -3,10 +3,12 @@ Aravanta CloudOS — ArvWatch Service Router
 Real-time metrics, alerts, and system health monitoring backed by database state.
 """
 import hashlib
+import os
 import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional, List
+import httpx
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func, text
@@ -117,25 +119,36 @@ def get_metrics(
     total_pods = sum(c.pod_count for c in clusters)
     total_nodes = sum(c.node_count for c in clusters)
 
+    observed_at = datetime.utcnow().isoformat() + "Z"
+    failed_vms = sum(1 for i in instances if (i.status or "").upper() in ("FAILED", "ERROR"))
+    overall_health = (
+        "NO_WORKLOADS" if not has_workloads
+        else ("DEGRADED" if failed_vms > 0 else "HEALTHY")
+    )
+
     return {
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        # Provenance (AGENTS.md invariant #4)
+        "source": "host" if avg_cpu is not None else "registry-only",
+        "observed_at": observed_at,
+        "timestamp": observed_at,
         "telemetry_status": "NO_TELEMETRY" if avg_cpu is None else "ACTIVE",
+        # Live agent telemetry (null when no monitoring agent reports — never invented)
         "cpu_usage_percent": avg_cpu,
         "memory_usage_percent": avg_ram,
-        "storage_usage_percent": 0.0,
+        "storage_usage_percent": None,
         "p95_latency_ms": real_latency_ms,
         "total_requests_1h": serverless_invocations,
-        "network_in_mbps": 0.0,
-        "network_out_mbps": 0.0,
-        "error_rate_percent": 0.0,
-        "uptime_percent": 100.0,
+        "network_in_mbps": None,
+        "network_out_mbps": None,
+        "error_rate_percent": None,
+        "uptime_percent": None,
         "compute": {
             "instances_total": total_vms,
             "instances_running": running_vms,
             "instances_stopped": total_vms - running_vms,
             "avg_cpu_percent": avg_cpu,
             "avg_ram_percent": avg_ram,
-            "fleet_health_percent": round((running_vms / max(1, total_vms)) * 100, 1) if total_vms else 100.0,
+            "fleet_health_percent": round((running_vms / max(1, total_vms)) * 100, 1) if total_vms else None,
         },
         "kubernetes": {
             "clusters_total": total_clusters,
@@ -143,18 +156,18 @@ def get_metrics(
             "nodes_total": total_nodes,
             "pods_total": total_pods,
             "pods_running": total_pods,
-            "cluster_health_percent": round((active_clusters / max(1, total_clusters)) * 100, 1) if total_clusters else 100.0,
+            "cluster_health_percent": round((active_clusters / max(1, total_clusters)) * 100, 1) if total_clusters else None,
         },
         "databases": {
             "instances_total": total_dbs,
             "instances_available": avail_dbs,
-            "health_percent": round((avail_dbs / max(1, total_dbs)) * 100, 1) if total_dbs else 100.0,
+            "health_percent": round((avail_dbs / max(1, total_dbs)) * 100, 1) if total_dbs else None,
         },
         "storage": {
             "buckets_total": total_buckets,
             "total_gb": total_storage_gb,
         },
-        "overall_health": "HEALTHY" if running_vms > 0 or total_vms == 0 else "DEGRADED",
+        "overall_health": overall_health,
     }
 
 
@@ -365,69 +378,81 @@ def get_timeseries_metrics(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return real time-series metric data points backed by actual infrastructure telemetry."""
+    """Return time-series metric data points.
+
+    HONESTY CONTRACT: history is only returned when a metrics store
+    (PROMETHEUS_URL) is configured and reachable. We never synthesise a
+    fabricated history by repeating the current sample across the window.
+    When no metrics store is available this returns an empty list, and the
+    console renders an explicit "no telemetry history" state.
+    """
     range_val = time_range or period or "24h"
+    prom_url = (os.getenv("PROMETHEUS_URL") or "").rstrip("/")
+    if not prom_url:
+        return []
+
+    range_seconds = {
+        "5m": 300, "15m": 900, "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800,
+    }.get(range_val, 86400)
+    step = max(60, range_seconds // 24)
+    now_ts = int(time.time())
+    start_ts = now_ts - range_seconds
+
+    def _query_series(promql: str):
+        try:
+            res = httpx.get(
+                f"{prom_url}/api/v1/query_range",
+                params={"query": promql, "start": start_ts, "end": now_ts, "step": step},
+                timeout=3.0,
+            )
+            if res.status_code == 200:
+                return res.json().get("data", {}).get("result", [])
+        except Exception:
+            return []
+        return []
+
+    cpu_series = _query_series('100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)')
+    mem_series = _query_series('(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100')
+    if not cpu_series and not mem_series:
+        # Prometheus configured but returned nothing → honest empty history.
+        return []
+
+    def _by_ts(series):
+        out = {}
+        for s in series:
+            for ts, val in s.get("values", []):
+                try:
+                    out[int(ts)] = float(val)
+                except Exception:
+                    pass
+        return out
+
+    cpu_map = _by_ts(cpu_series)
+    mem_map = _by_ts(mem_series)
+    timestamps = sorted(set(cpu_map) | set(mem_map))
+    if not timestamps:
+        return []
+
+    observed_at = datetime.utcnow().isoformat() + "Z"
     points = []
-    now = datetime.utcnow()
-
-    # Measure real platform DB latency
-    real_latency_ms = 1.0
-    try:
-        t0 = time.monotonic()
-        db.execute(text("SELECT 1;"))
-        real_latency_ms = round((time.monotonic() - t0) * 1000, 2)
-    except Exception:
-        pass
-
-    # Query user's compute instances for actual CPU/RAM metrics
-    ws_id = current_user.workspace_id
-    u_id = current_user.id
-    vms = db.query(ComputeInstance).filter(
-        or_(ComputeInstance.workspace_id == ws_id, ComputeInstance.user_id == u_id),
-        ComputeInstance.status == "RUNNING"
-    ).all()
-    cpu_vals = [vm.cpu_usage for vm in vms if vm.cpu_usage is not None]
-    ram_vals = [vm.ram_usage for vm in vms if vm.ram_usage is not None]
-    base_cpu = round(sum(cpu_vals) / len(cpu_vals), 1) if cpu_vals else 0.0
-    base_ram = round(sum(ram_vals) / len(ram_vals), 1) if ram_vals else 0.0
-
-    if range_val in ["5m", "15m"]:
-        count = 12
-        step_minutes = 1
-    elif range_val in ["1h"]:
-        count = 12
-        step_minutes = 5
-    elif range_val in ["6h"]:
-        count = 18
-        step_minutes = 20
-    elif range_val in ["7d"]:
-        count = 14
-        step_minutes = 720
-    else:  # 24h default
-        count = 24
-        step_minutes = 60
-
-    for i in range(count, -1, -1):
-        t = now - timedelta(minutes=i * step_minutes)
-        time_label = t.strftime("%m/%d %H:%M") if range_val == "7d" else t.strftime("%H:%M")
-
+    for ts in timestamps:
+        t = datetime.utcfromtimestamp(ts)
         points.append({
             "timestamp": t.isoformat() + "Z",
-            "time_label": time_label,
-            # Keys used by AreaChart / BarChart / LineChart in Dashboard & Monitoring
-            "cpu": base_cpu,
-            "memory": base_ram,
-            "disk_io": 0.0,
-            "p95_latency": real_latency_ms,
-            "requests": 0,
-            "errors": 0,
-            # Backward-compatible keys
-            "cpu_utilization": base_cpu,
-            "ram_utilization": base_ram,
-            "network_in_mbps": 0.0,
-            "network_out_mbps": 0.0,
-            "error_rate": 0.0,
-            "telemetry_source": "REAL_HOST_TELEMETRY" if cpu_vals else "AWAITING_AGENT_SETUP",
+            "time_label": t.strftime("%m/%d %H:%M") if range_val == "7d" else t.strftime("%H:%M"),
+            "cpu": cpu_map.get(ts),
+            "memory": mem_map.get(ts),
+            "cpu_utilization": cpu_map.get(ts),
+            "ram_utilization": mem_map.get(ts),
+            "disk_io": None,
+            "p95_latency": None,
+            "requests": None,
+            "errors": None,
+            "network_in_mbps": None,
+            "network_out_mbps": None,
+            "error_rate": None,
+            "source": "prometheus",
+            "observed_at": observed_at,
         })
     return points
 
@@ -497,10 +522,9 @@ def get_audit_log(
 ):
     """List recent audit log entries from the database."""
     logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).limit(50).all()
+    # Honest: no fabricated "SYSTEM_INIT" entry when the trail is empty.
     if not logs:
-        return [
-            {"id": "evt-init", "user": current_user.email, "action": "SYSTEM_INIT", "resource": "CloudOS Platform", "service": "ArvGate", "ip": "127.0.0.1", "timestamp": datetime.utcnow().isoformat() + "Z"}
-        ]
+        return []
 
     result = []
     for l in logs:
@@ -532,22 +556,47 @@ def get_audit_log(
 
 
 @router.get("/health")
-def system_health():
-    """System health check across core CloudOS subsystems."""
-    services = [
-        {"name": "ArvGate (Identity)", "status": "healthy", "latency_ms": 2.4},
-        {"name": "ArvCompute", "status": "healthy", "latency_ms": 8.1},
-        {"name": "ArvKube", "status": "healthy", "latency_ms": 11.3},
-        {"name": "ArvStore", "status": "healthy", "latency_ms": 4.5},
-        {"name": "ArvDB", "status": "healthy", "latency_ms": 6.2},
-        {"name": "ArvRegistry", "status": "healthy", "latency_ms": 7.0},
-        {"name": "ArvEdge", "status": "healthy", "latency_ms": 3.1},
-        {"name": "ArvWatch", "status": "healthy", "latency_ms": 2.8},
-        {"name": "SQLite / PostgreSQL Primary", "status": "healthy", "latency_ms": 1.2},
+def system_health(db: Session = Depends(get_db)):
+    """Real health matrix: each subsystem is probed against its live backing store.
+
+    Every probe performs an actual query and records the measured round-trip.
+    No hardcoded latencies or statuses (AGENTS.md invariant #1).
+    """
+    observed_at = datetime.utcnow().isoformat() + "Z"
+    # (display name, representative backing table). Table names ship in the schema migrations.
+    probes = [
+        ("ArvGate (Identity)", "users"),
+        ("ArvCompute", "compute_instances"),
+        ("ArvKube", "kube_clusters"),
+        ("ArvStore", "storage_buckets"),
+        ("ArvDB", "database_instances"),
+        ("ArvNetwork", "arv_vpcs"),
+        ("ArvDNS", "arv_dns_zones"),
+        ("ArvCI/CD", "deployments"),
+        ("Control Plane", "control_plane_jobs"),
+        ("Primary Database", None),
     ]
+
+    services = []
+    for name, table in probes:
+        started = time.monotonic()
+        try:
+            if table:
+                db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
+            else:
+                db.execute(text("SELECT 1"))
+            latency_ms = round((time.monotonic() - started) * 1000, 2)
+            services.append({"name": name, "status": "healthy", "latency_ms": latency_ms})
+        except Exception:
+            db.rollback()
+            services.append({"name": name, "status": "down", "latency_ms": None})
+
+    overall = "OPERATIONAL" if all(s["status"] == "healthy" for s in services) else "DEGRADED"
     return {
-        "overall": "OPERATIONAL",
+        "overall": overall,
         "services": services,
-        "checked_at": datetime.utcnow().isoformat() + "Z",
+        "checked_at": observed_at,
+        "source": "registry-only",
+        "observed_at": observed_at,
     }
 

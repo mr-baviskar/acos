@@ -93,7 +93,6 @@ const openSourceTenets = [
 const stats = [
   { label: 'Control plane regions', value: '4', tone: 'gold' },
   { label: 'Avg VM boot time', value: '48s', tone: 'emerald' },
-  { label: 'Platform uptime (6m)', value: '99.98%', tone: 'gold' },
   { label: 'Public roadmap issues', value: '142', tone: 'sky' },
 ];
 

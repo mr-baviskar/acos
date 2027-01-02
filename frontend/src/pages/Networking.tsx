@@ -573,40 +573,35 @@ export const Networking: React.FC<NetworkingProps> = ({ token }) => {
           <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
             <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-purple-500" />
-              Automated Subnet Partitioning & Routing Table
+              VPC Subnet Topology & Routing Table
             </h3>
             <p className="text-xs text-zinc-500 mt-1">
-              Every provisioned VPC is automatically apportioned across 3 availability zones with public egress and private isolated subnets.
+              Subnet topology is shown for provisioned VPCs. Per-subnet CIDR, route tables, and availability-zone partitioning are reported by the cloud provider.
             </p>
 
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Public Subnet (Zone A)</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 font-mono">10.0.1.0/24</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 mt-2">Route: 0.0.0.0/0 → Internet Gateway (IGW)</p>
-                <div className="mt-2 text-[10px] text-zinc-400">Available IPs: 251 • Auto-assign Public IP: Enabled</div>
+            {vpcs.length === 0 ? (
+              <div className="mt-4 p-6 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-center">
+                <p className="text-xs text-zinc-500">
+                  No VPC provisioned — create a VPC to see its subnet topology.
+                </p>
               </div>
-
-              <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-500/5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">Application Subnet (Zone B)</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-600 font-mono">10.0.2.0/24</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 mt-2">Route: 0.0.0.0/0 → NAT Gateway</p>
-                <div className="mt-2 text-[10px] text-zinc-400">Available IPs: 251 • Private Compute & K8s Workers</div>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                {vpcs.map((vpc) => (
+                  <div key={vpc.id} className="p-3 rounded-lg border border-zinc-500/30 bg-zinc-500/5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 truncate">{vpc.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/20 text-zinc-600 dark:text-zinc-300 font-mono shrink-0">{vpc.cidr_block}</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-2">Region: {vpc.region || '—'}</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <StatusBadge status={vpc.status || 'UNKNOWN'} size="sm" />
+                      <SourceBadge source={vpc.state_source || (vpc.provider_resource_id ? 'provider' : 'registry-only')} observedAt={vpc.observed_at} />
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <div className="p-3 rounded-lg border border-purple-500/30 bg-purple-500/5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">Database Subnet (Zone C)</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-600 font-mono">10.0.3.0/24</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 mt-2">Route: Local VPC Peering only (Zero Egress)</p>
-                <div className="mt-2 text-[10px] text-zinc-400">Available IPs: 251 • Postgres, MySQL, Redis HA Clusters</div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}

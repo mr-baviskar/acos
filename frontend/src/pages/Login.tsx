@@ -751,9 +751,9 @@ export const Login: React.FC<LoginProps> = ({
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-400 flex items-center gap-2">
-                  <Activity className="w-3.5 h-3.5 text-emerald-400" /> Platform Availability SLA
+                  <Activity className="w-3.5 h-3.5 text-emerald-400" /> Platform Availability
                 </span>
-                <span className="text-emerald-400 font-bold">99.99% Operational</span>
+                <span className="text-slate-400 font-bold">Status unavailable</span>
               </div>
 
               <div className="flex items-center justify-between text-[11px]">

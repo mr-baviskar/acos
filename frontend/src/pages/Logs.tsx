@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
   RefreshCw, 
@@ -124,6 +124,14 @@ export const Logs: React.FC<{ token: string | null }> = ({ token }) => {
   const warnCount = logs.filter(l => l.level === 'WARN').length;
   const errorCount = logs.filter(l => l.level === 'ERROR').length;
 
+  // Derive the service filter from the actual loaded log stream — never a hardcoded list.
+  const serviceOptions = useMemo(() => {
+    const set = new Set<string>();
+    logs.forEach(l => { if (l.service) set.add(l.service); });
+    if (selectedService !== 'all') set.add(selectedService);
+    return Array.from(set).sort();
+  }, [logs, selectedService]);
+
   return (
     <div className="space-y-6">
       {/* KPI Severity Strip */}
@@ -182,12 +190,9 @@ export const Logs: React.FC<{ token: string | null }> = ({ token }) => {
               className="px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-mono font-bold text-slate-700 dark:text-slate-300 focus:outline-none cursor-pointer"
             >
               <option value="all">Service: All Services</option>
-              <option value="api-gateway">api-gateway</option>
-              <option value="auth-service">auth-service</option>
-              <option value="telemetry-engine">telemetry-engine</option>
-              <option value="web-console">web-console</option>
-              <option value="postgres-primary">postgres-primary</option>
-              <option value="k8s-scheduler">k8s-scheduler</option>
+              {serviceOptions.map((svc) => (
+                <option key={svc} value={svc}>{svc}</option>
+              ))}
             </select>
 
             <select

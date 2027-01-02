@@ -6,7 +6,6 @@ export interface RecentServiceItem {
   iconName: string;
   accessedAt: string; // ISO string
   description?: string;
-  status?: string;
 }
 
 const STORAGE_KEY = 'aravanta_recent_services';
@@ -19,7 +18,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'compute',
     iconName: 'Server',
     description: 'Elastic Virtual Machines, Bare Metal & Auto-scaling nodes',
-    status: 'Operational'
   },
   kubernetes: {
     id: 'kubernetes',
@@ -28,7 +26,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'kubernetes',
     iconName: 'Boxes',
     description: 'Managed Kubernetes clusters with containerd runtime',
-    status: 'Operational'
   },
   database: {
     id: 'database',
@@ -37,7 +34,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'database',
     iconName: 'Database',
     description: 'High-Availability PostgreSQL, MySQL & Redis clusters',
-    status: 'Operational'
   },
   storage: {
     id: 'storage',
@@ -46,7 +42,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'storage',
     iconName: 'HardDrive',
     description: 'S3-compatible distributed object storage and volumes',
-    status: 'Operational'
   },
   functions: {
     id: 'functions',
@@ -55,7 +50,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'functions',
     iconName: 'Zap',
     description: 'Event-driven serverless functions with micro-second billing',
-    status: 'Operational'
   },
   vault: {
     id: 'vault',
@@ -64,7 +58,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'vault',
     iconName: 'KeyRound',
     description: 'KMS cryptographic secrets & envelope encryption',
-    status: 'Operational'
   },
   events: {
     id: 'events',
@@ -73,7 +66,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'events',
     iconName: 'Radio',
     description: 'FIFO / Standard message queues and event broker',
-    status: 'Operational'
   },
   deployments: {
     id: 'deployments',
@@ -82,7 +74,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'deployments',
     iconName: 'GitBranch',
     description: 'Automated release pipelines and zero-downtime rollbacks',
-    status: 'Operational'
   },
   automation: {
     id: 'automation',
@@ -91,7 +82,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'automation',
     iconName: 'Code2',
     description: 'Terraform and OpenTofu automated cloud infrastructure',
-    status: 'Operational'
   },
   monitoring: {
     id: 'monitoring',
@@ -100,7 +90,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'monitoring',
     iconName: 'Activity',
     description: 'Prometheus metrics, Grafana dashboards and alerts',
-    status: 'Operational'
   },
   security: {
     id: 'security',
@@ -109,7 +98,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'security',
     iconName: 'ShieldCheck',
     description: 'Role-based access control, session governance and audit logs',
-    status: 'Operational'
   },
   billing: {
     id: 'billing',
@@ -118,7 +106,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'billing',
     iconName: 'CreditCard',
     description: 'Metered usage analytics, prepaid credits and invoice payments',
-    status: 'Operational'
   },
   networking: {
     id: 'networking',
@@ -127,7 +114,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'networking',
     iconName: 'Network',
     description: 'Virtual Private Clouds, Subnets & Security Groups',
-    status: 'Operational'
   },
   'load-balancers': {
     id: 'load-balancers',
@@ -136,7 +122,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'load-balancers',
     iconName: 'Radio',
     description: 'Elastic Application (L7) & Network (L4) load balancing',
-    status: 'Operational'
   },
   dns: {
     id: 'dns',
@@ -145,7 +130,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'dns',
     iconName: 'Globe',
     description: 'Authoritative Anycast DNS and record set routing',
-    status: 'Operational'
   },
   iam: {
     id: 'iam',
@@ -154,7 +138,6 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     route: 'iam',
     iconName: 'Users',
     description: 'Zero-trust RBAC access governance, team invites and audit trail',
-    status: 'Operational'
   },
   'cloud-api': {
     id: 'cloud-api',
@@ -162,8 +145,7 @@ export const SERVICE_REGISTRY: Record<string, Omit<RecentServiceItem, 'accessedA
     category: 'Developer',
     route: 'cloud-api',
     iconName: 'Terminal',
-    description: 'Programmatic REST gateway credentials and developer SDKs',
-    status: 'Operational'
+    description: 'Programmatic REST gateway credentials and developer SDKs'
   }
 };
 
@@ -189,8 +171,7 @@ export function getRecentServices(): RecentServiceItem[] {
       category: 'Cloud',
       route: key,
       iconName: 'Server',
-      description: 'Cloud Infrastructure Service',
-      status: 'Operational'
+      description: 'Cloud Infrastructure Service'
     };
     const pastMinutes = (idx + 1) * 15;
     const pastTime = new Date(now.getTime() - pastMinutes * 60000);

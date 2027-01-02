@@ -17,21 +17,30 @@ def test_knowledge_base_indexing():
 
 @pytest.mark.asyncio
 async def test_telemetry_connectors():
-    """Verify telemetry connectors return structured data schemas."""
+    """Telemetry connectors must be honest: live data OR an explicit NO_TELEMETRY state."""
     prom = PrometheusConnector()
     snapshot = await prom.get_cluster_snapshot()
+    # Schema keys are always present, but readings are only populated with live data.
     assert "cluster_cpu_utilization_pct" in snapshot
-    assert snapshot["active_nodes"] > 0
+    assert "source" in snapshot
+    assert "observed_at" in snapshot
+    if snapshot.get("status") == "NO_TELEMETRY":
+        assert snapshot["cluster_cpu_utilization_pct"] is None
+        assert snapshot["active_nodes"] is None
+    else:
+        assert snapshot["observed_at"]
 
     loki = LokiConnector()
     logs = await loki.query_logs('{app="api-gateway"}', limit=5)
-    assert len(logs) > 0
-    assert "timestamp" in logs[0]
+    # No Loki URL configured in CI → honest empty list, never fabricated log lines.
+    assert isinstance(logs, list)
 
     ebpf = EbpfTraceConnector()
     traces = await ebpf.get_active_traces()
-    assert traces["monitored_sockets"] > 0
-    assert len(traces["active_connections"]) > 0
+    assert "active_connections" in traces
+    if traces.get("status") == "NO_TELEMETRY":
+        assert traces["monitored_sockets"] is None
+        assert traces["active_connections"] == []
 
 @pytest.mark.asyncio
 async def test_grounding_engine():

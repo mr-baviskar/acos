@@ -71,7 +71,7 @@ export const CreateComputeWizardModal: React.FC<CreateComputeWizardModalProps> =
     if (isOpen) {
       setCurrentStep(1);
       setErrorMsg('');
-      setName(`vm-${Math.floor(1000 + Math.random() * 9000)}`);
+      setName('');
     }
   }, [isOpen]);
 

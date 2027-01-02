@@ -118,7 +118,7 @@ export const Monitoring: React.FC<{ token: string | null }> = ({ token }) => {
               <span>P95 HTTP Latency</span>
               <Activity className="w-4 h-4 text-emerald-500" />
             </div>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{metrics.p95_latency_ms} ms</p>
+            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{metrics.p95_latency_ms !== null && metrics.p95_latency_ms !== undefined ? `${metrics.p95_latency_ms} ms` : '—'}</p>
             <p className="text-[10px] text-slate-400 mt-1">SLO target: &lt; 200ms</p>
           </div>
 
@@ -127,8 +127,8 @@ export const Monitoring: React.FC<{ token: string | null }> = ({ token }) => {
               <span>Network In / Out</span>
               <Network className="w-4 h-4 text-blue-500" />
             </div>
-            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{metrics.network_in_mbps} Mbps</p>
-            <p className="text-[10px] text-slate-400 mt-1">Outbound: {metrics.network_out_mbps} Mbps</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{metrics.network_in_mbps !== null && metrics.network_in_mbps !== undefined ? `${metrics.network_in_mbps} Mbps` : '—'}</p>
+            <p className="text-[10px] text-slate-400 mt-1">Outbound: {metrics.network_out_mbps !== null && metrics.network_out_mbps !== undefined ? `${metrics.network_out_mbps} Mbps` : '—'}</p>
           </div>
         </div>
       )}
@@ -153,7 +153,12 @@ export const Monitoring: React.FC<{ token: string | null }> = ({ token }) => {
           </div>
         </div>
 
-        <div className="h-64 w-full">
+        <div className="h-64 w-full relative">
+          {timeseries.length === 0 && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center text-slate-400 text-xs bg-white/70 dark:bg-[#0F2038]/70">
+              NO_TELEMETRY — no timeseries returned by the metrics provider.
+            </div>
+          )}
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={timeseries}>
               <defs>
@@ -187,7 +192,12 @@ export const Monitoring: React.FC<{ token: string | null }> = ({ token }) => {
             <h3 className="text-sm font-black text-slate-900 dark:text-white">HTTP Request Volume & Throughput</h3>
             <p className="text-slate-500 text-[11px]">Requests ingested across edge proxies</p>
           </div>
-          <div className="h-56 w-full">
+          <div className="h-56 w-full relative">
+            {timeseries.length === 0 && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center text-slate-400 text-xs bg-white/70 dark:bg-[#0F2038]/70">
+                NO_TELEMETRY
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={timeseries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
@@ -207,7 +217,12 @@ export const Monitoring: React.FC<{ token: string | null }> = ({ token }) => {
             <h3 className="text-sm font-black text-slate-900 dark:text-white">P95 Latency & Error Rate Profile</h3>
             <p className="text-slate-500 text-[11px]">Millisecond latency and 5xx percentages</p>
           </div>
-          <div className="h-56 w-full">
+          <div className="h-56 w-full relative">
+            {timeseries.length === 0 && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center text-slate-400 text-xs bg-white/70 dark:bg-[#0F2038]/70">
+                NO_TELEMETRY
+              </div>
+            )}
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={timeseries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />

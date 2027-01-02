@@ -704,6 +704,7 @@ export default function App() {
         {/* Dynamic Route Pages with Error Boundary Protection */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 xs:p-4 sm:p-5 lg:p-6 space-y-4 sm:space-y-6 min-w-0 pb-safe bg-[#f4f6f8] dark:bg-[#090e17]">
           <ErrorBoundary onReset={() => setActiveTab('dashboard')}>
+            <div key={activeTab} className="animate-pageEnter">
             {!canAccessTab(activeTab, user?.role || user?.roles?.[0] || 'Viewer') ? (
               <AccessDenied
                 tabId={activeTab}
@@ -782,6 +783,7 @@ export default function App() {
                 )}
               </>
             )}
+            </div>
           </ErrorBoundary>
         </main>
 

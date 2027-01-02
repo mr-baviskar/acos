@@ -323,10 +323,13 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* Global Live Operational Health Badge (Desktop) */}
-        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/30 text-[11px] font-mono font-semibold text-emerald-800 dark:text-emerald-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Operational</span>
+        {/* Platform Health Badge — no live health probe is polled by this component (AGENTS.md invariant #1) */}
+        <div
+          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300"
+          title="No live platform health check is available in this view"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+          <span>Health: UNKNOWN</span>
         </div>
 
         {/* White / Dark Theme Toggle Button */}
@@ -466,7 +469,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="absolute right-0 mt-1.5 w-60 sm:w-64 bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#23304a] rounded-xl shadow-2xl p-2 z-50 animate-fadeIn">
               <div className="p-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{displayName}</p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">{user?.email || 'admin@aravanta.internal'}</p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">{user?.email || 'no email on record'}</p>
                 <div className="flex items-center gap-1.5 mt-2">
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#C6923B]/15 text-[#C6923B] dark:text-[#D4A347] border border-[#C6923B]/30">
                     {displayRole}

@@ -20,137 +20,34 @@ import { DataTablePagination } from '../components/DataTablePagination';
 
 interface DeploymentStep {
   name: string;
-  status: string;
-  duration: string;
+  status?: string;
+  duration?: string;
 }
 
 interface DeploymentItem {
   id: string;
-  application_id: string;
-  application_name: string;
-  environment: string;
-  version: string;
+  application_id?: string;
+  application_name?: string;
+  environment?: string;
+  version?: string;
   previous_version?: string;
-  image: string;
-  strategy: string;
-  replicas: number;
-  status: string;
-  trigger: string;
-  commit_hash: string;
-  commit_message: string;
-  author: string;
-  started_at: string;
-  finished_at: string;
-  duration_seconds: number;
+  image?: string;
+  strategy?: string;
+  replicas?: number;
+  status?: string;
+  trigger?: string;
+  commit_hash?: string;
+  commit_message?: string;
+  author?: string;
+  started_at?: string;
+  finished_at?: string;
+  duration_seconds?: number;
   error_reason?: string;
-  steps: DeploymentStep[];
+  steps?: DeploymentStep[];
 }
 
-const DEFAULT_DEPLOYMENTS: DeploymentItem[] = [
-  {
-    id: 'dep-9021',
-    application_id: 'app-billing',
-    application_name: 'billing-metering-engine',
-    environment: 'production',
-    version: 'v2.4.1',
-    previous_version: 'v2.4.0',
-    image: 'registry.aravanta.io/billing:v2.4.1',
-    strategy: 'RollingUpdate',
-    replicas: 4,
-    status: 'HEALTHY',
-    trigger: 'GitHub Actions Push',
-    commit_hash: 'fc3e039b',
-    commit_message: 'feat: add payment debit/credit ledger & live invoices',
-    author: 'Yash Baviskar',
-    started_at: new Date(Date.now() - 15 * 60000).toISOString(),
-    finished_at: new Date(Date.now() - 13 * 60000).toISOString(),
-    duration_seconds: 102,
-    steps: [
-      { name: 'Git Checkout & Lint', status: 'SUCCESS', duration: '12s' },
-      { name: 'Pytest & Vitest Unit Tests', status: 'SUCCESS', duration: '34s' },
-      { name: 'Docker Build & Security Scan', status: 'SUCCESS', duration: '28s' },
-      { name: 'Kubernetes Rolling Deployment', status: 'SUCCESS', duration: '22s' },
-      { name: 'Synthetic Health Probe', status: 'SUCCESS', duration: '6s' }
-    ]
-  },
-  {
-    id: 'dep-9020',
-    application_id: 'app-auth',
-    application_name: 'auth-gateway-cluster',
-    environment: 'production',
-    version: 'v3.1.0',
-    previous_version: 'v3.0.9',
-    image: 'registry.aravanta.io/auth-gateway:v3.1.0',
-    strategy: 'Canary (10%)',
-    replicas: 3,
-    status: 'IN_PROGRESS',
-    trigger: 'Manual Console Dispatch',
-    commit_hash: '8a12d910',
-    commit_message: 'fix: jwt refresh rotation race condition',
-    author: 'Shubham',
-    started_at: new Date(Date.now() - 2 * 60000).toISOString(),
-    finished_at: '—',
-    duration_seconds: 48,
-    steps: [
-      { name: 'Git Checkout & Lint', status: 'SUCCESS', duration: '10s' },
-      { name: 'Security & Dependency Scan', status: 'SUCCESS', duration: '24s' },
-      { name: 'Docker Build & Push', status: 'RUNNING', duration: '14s' },
-      { name: 'Canary Target Group Traffic', status: 'PENDING', duration: '—' }
-    ]
-  },
-  {
-    id: 'dep-9019',
-    application_id: 'app-analytics',
-    application_name: 'clickstream-etl-consumer',
-    environment: 'staging',
-    version: 'v1.9.4',
-    previous_version: 'v1.9.3',
-    image: 'registry.aravanta.io/analytics-etl:v1.9.4',
-    strategy: 'Recreate',
-    replicas: 2,
-    status: 'FAILED',
-    trigger: 'Scheduled Cron',
-    commit_hash: '7c40e1f9',
-    commit_message: 'refactor: streaming window aggregations',
-    author: 'CI Bot',
-    started_at: new Date(Date.now() - 90 * 60000).toISOString(),
-    finished_at: new Date(Date.now() - 88 * 60000).toISOString(),
-    duration_seconds: 130,
-    error_reason: 'Kafka broker handshake timed out after 10000ms',
-    steps: [
-      { name: 'Git Checkout & Dependencies', status: 'SUCCESS', duration: '15s' },
-      { name: 'Kafka Integration Test Suite', status: 'FAILED', duration: '115s' }
-    ]
-  },
-  {
-    id: 'dep-9018',
-    application_id: 'app-pulse',
-    application_name: 'arvpulse-telemetry-agent',
-    environment: 'production',
-    version: 'v1.2.0',
-    previous_version: 'v1.1.8',
-    image: 'registry.aravanta.io/arvpulse:v1.2.0',
-    strategy: 'RollingUpdate',
-    replicas: 6,
-    status: 'HEALTHY',
-    trigger: 'GitHub Actions Push',
-    commit_hash: '3d84f11a',
-    commit_message: 'perf: reduce metric scrape memory allocation by 40%',
-    author: 'Yash Baviskar',
-    started_at: new Date(Date.now() - 300 * 60000).toISOString(),
-    finished_at: new Date(Date.now() - 297 * 60000).toISOString(),
-    duration_seconds: 180,
-    steps: [
-      { name: 'Git Checkout & Lint', status: 'SUCCESS', duration: '14s' },
-      { name: 'Unit & Benchmark Tests', status: 'SUCCESS', duration: '46s' },
-      { name: 'Docker Build & Push', status: 'SUCCESS', duration: '35s' },
-      { name: 'K8s DaemonSet Rollout', status: 'SUCCESS', duration: '85s' }
-    ]
-  }
-];
-
 export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
-  const [deployments, setDeployments] = useState<DeploymentItem[]>(DEFAULT_DEPLOYMENTS);
+  const [deployments, setDeployments] = useState<DeploymentItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEnv, setSelectedEnv] = useState('all');
@@ -205,7 +102,7 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
         setDeployments(data);
       }
     } catch {
-      // Retain default deployments on failure
+      // Keep the last known real list on transient failure; never substitute seed data.
     } finally {
       setLoading(false);
     }
@@ -217,11 +114,11 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
   }, [token]);
 
   const handleRollback = (dep: DeploymentItem) => {
-    const targetVer = dep.previous_version || 'v1.0.0';
+    const targetVer = dep.previous_version || 'the previous stable release';
     setConfirmModal({
       isOpen: true,
       title: `Rollback Deployment: ${dep.id}`,
-      message: `Revert ${dep.application_name} from failed/degraded release ${dep.version} back to stable baseline ${targetVer}? This triggers automated traffic draining and verifies 0 error rate.`,
+      message: `Revert ${dep.application_name || dep.id} from failed/degraded release ${dep.version || '—'} back to stable baseline ${targetVer}? This triggers automated traffic draining and verifies 0 error rate.`,
       variant: 'danger',
       action: async () => {
         setActionLoading(true);
@@ -230,7 +127,7 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
             method: 'POST',
             token
           });
-          showToast(`Emergency rollback completed for ${dep.application_name} -> ${targetVer}`);
+          showToast(`Emergency rollback completed for ${dep.application_name || dep.id} -> ${targetVer}`);
           setConfirmModal(prev => ({ ...prev, isOpen: false }));
           fetchDeployments();
         } catch (err: any) {
@@ -490,12 +387,12 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
 
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span>{dep.application_name}</span>
+                        <span>{dep.application_name || '—'}</span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300">
-                          {dep.version}
+                          {dep.version || '—'}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-400 font-normal">Trigger: {dep.trigger}</p>
+                      <p className="text-[10px] text-slate-400 font-normal">Trigger: {dep.trigger || '—'}</p>
                     </td>
 
                     <td className="py-3.5 px-4">
@@ -511,20 +408,20 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
                     <td className="py-3.5 px-4 max-w-[280px]">
                       <div className="flex items-center gap-1.5">
                         <span className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded text-[10px] font-bold">
-                          {dep.commit_hash}
+                          {dep.commit_hash || '—'}
                         </span>
                         <span className="truncate text-slate-800 dark:text-slate-200 font-medium" title={dep.commit_message}>
-                          {dep.commit_message}
+                          {dep.commit_message || '—'}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-400">By {dep.author}</p>
+                      <p className="text-[10px] text-slate-400">By {dep.author || '—'}</p>
                     </td>
 
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">{dep.strategy}</td>
-                    <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">{dep.duration_seconds}s</td>
+                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">{dep.strategy || '—'}</td>
+                    <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">{typeof dep.duration_seconds === 'number' ? `${dep.duration_seconds}s` : '—'}</td>
 
                     <td className="py-3.5 px-4">
-                      <StatusBadge status={dep.status} size="sm" />
+                      {dep.status ? <StatusBadge status={dep.status} size="sm" /> : '—'}
                     </td>
 
                     <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -670,10 +567,10 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-black text-slate-900 dark:text-white">{selectedDeployment.application_name} ({selectedDeployment.version})</h3>
-                  <StatusBadge status={selectedDeployment.status} size="sm" />
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white">{selectedDeployment.application_name || selectedDeployment.id} ({selectedDeployment.version || '—'})</h3>
+                  {selectedDeployment.status ? <StatusBadge status={selectedDeployment.status} size="sm" /> : '—'}
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">Deployment ID: {selectedDeployment.id} • Strategy: {selectedDeployment.strategy}</p>
+                <p className="text-xs text-slate-500 mt-0.5">Deployment ID: {selectedDeployment.id} • Strategy: {selectedDeployment.strategy || '—'}</p>
               </div>
 
               {selectedDeployment.status === 'FAILED' && (
@@ -712,8 +609,8 @@ export const Deployments: React.FC<{ token: string | null }> = ({ token }) => {
                       <span className="font-bold text-slate-900 dark:text-white">{step.name}</span>
                     </div>
                     <div className="flex items-center gap-3 text-slate-500">
-                      <span>{step.duration}</span>
-                      <StatusBadge status={step.status} size="sm" />
+                      <span>{step.duration || '—'}</span>
+                      {step.status ? <StatusBadge status={step.status} size="sm" /> : '—'}
                     </div>
                   </div>
                 ))}

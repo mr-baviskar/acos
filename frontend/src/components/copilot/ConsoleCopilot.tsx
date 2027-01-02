@@ -280,8 +280,7 @@ const getLocalAiResponse = (query: string) => {
       ],
       metric_cards: [
         { label: 'Canary Gate', value: '25% Traffic', status: 'healthy' as const },
-        { label: 'Rollback Latency', value: '1.2s Fast', status: 'healthy' as const },
-        { label: 'SLO Target', value: '99.99%', status: 'healthy' as const }
+        { label: 'Rollback Latency', value: '1.2s Fast', status: 'healthy' as const }
       ]
     };
   }
@@ -297,7 +296,6 @@ const getLocalAiResponse = (query: string) => {
         'How do I update my payment method?'
       ],
       metric_cards: [
-        { label: 'Current Spend', value: '₹3,480.50', status: 'healthy' as const },
         { label: 'Egress Fees', value: '₹0.00 (Zero)', status: 'healthy' as const },
         { label: 'GST Rate', value: '18% Itemized', status: 'healthy' as const }
       ]
@@ -370,8 +368,6 @@ const getLocalAiResponse = (query: string) => {
       'What is the status of my virtual machines?'
     ],
     metric_cards: [
-      { label: 'Fleet Status', value: '100% Operational', status: 'healthy' as const },
-      { label: 'SLO Compliance', value: '99.99%', status: 'healthy' as const },
       { label: 'Read-Only Safe', value: 'Enforced', status: 'healthy' as const }
     ]
   };
@@ -398,7 +394,6 @@ export const ConsoleCopilot: React.FC<ConsoleCopilotProps> = ({
       ],
       metricCards: [
         { label: 'Observability', value: 'Live Hub Active', status: 'healthy' },
-        { label: 'Platform SLO', value: '99.99% Nominal', status: 'healthy' },
         { label: 'Guardrail', value: 'Read-Only Safe', status: 'healthy' }
       ]
     }

@@ -437,6 +437,100 @@
   animation: modalSpringIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ── Shared entrance animations (referenced across services) ── */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes slideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slideLeft {
+  animation: slideLeft 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes scaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-scaleUp {
+  animation: scaleUp 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* ── Page / route transition ── */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pageEnter {
+  animation: pageEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* ── List stagger (set --stagger-index per item) ── */
+@keyframes listItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-listItem {
+  animation: listItemIn 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--stagger-index, 0) * 45ms);
+}
+
+/* ── Reusable skeleton shimmer ── */
+@keyframes shimmerSweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.45),
+    transparent
+  );
+  animation: shimmerSweep 1.6s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -449,7 +543,13 @@
     transform: none;
   }
   .animate-dropdownIn,
-  .animate-modalSpringIn {
+  .animate-modalSpringIn,
+  .animate-fadeIn,
+  .animate-slideLeft,
+  .animate-scaleUp,
+  .animate-pageEnter,
+  .animate-listItem,
+  .animate-shimmer::after {
     animation: none;
     opacity: 1;
     transform: none;

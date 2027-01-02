@@ -239,7 +239,7 @@ export const Billing: React.FC = () => {
         apiFetch<any>('/api/v1/operations/billing/plan').catch(() => null),
       ]);
 
-      // Fallback synthesis from summary or local storage if endpoints are initializing
+      // Resolve the account context from the billing API or the authenticated user record.
       let storedUser: any = null;
       try {
         const raw = localStorage.getItem('aravanta_user');
@@ -256,72 +256,18 @@ export const Billing: React.FC = () => {
         };
       } else {
         effectiveAccount = {
-          id: sumRes?.user?.account_id || storedUser?.account_id || 'ba-primary',
-          organization_id: sumRes?.user?.organization_id || storedUser?.workspace_name || 'org-aravanta-prod',
+          id: sumRes?.user?.account_id || storedUser?.account_id || '',
+          organization_id: sumRes?.user?.organization_id || storedUser?.workspace_name || '',
           currency: 'INR',
           balance: sumRes?.financials?.balance_due ?? 0,
           credits: localCredits,
           billing_cycle: 'monthly',
-          status: 'ACTIVE',
+          status: 'UNKNOWN',
         };
       }
 
-      let effectiveEstimate = estRes;
-      if (!effectiveEstimate || !effectiveEstimate.line_items || effectiveEstimate.line_items.length === 0) {
-        const defaultItems: EstimateLineItem[] = [
-          {
-            resource_id: 'vm-prod-api-01',
-            resource_name: 'prod-api-cluster-vm',
-            resource_type: 'compute',
-            meter_name: 'compute.instance.hours',
-            quantity: 2.5,
-            unit: 'hours',
-            unit_price: 1.50,
-            amount: 3.75,
-            status: 'OPEN'
-          },
-          {
-            resource_id: 'db-prod-postgres',
-            resource_name: 'primary-postgresql-db',
-            resource_type: 'database',
-            meter_name: 'database.instance.hours',
-            quantity: 2.0,
-            unit: 'hours',
-            unit_price: 3.00,
-            amount: 6.00,
-            status: 'OPEN'
-          },
-          {
-            resource_id: 's3-app-assets',
-            resource_name: 'production-assets-s3',
-            resource_type: 'storage',
-            meter_name: 'storage.gb.hours',
-            quantity: 85.0,
-            unit: 'gb-hours',
-            unit_price: 0.0014,
-            amount: 0.12,
-            status: 'OPEN'
-          }
-        ];
-        const sub = roundTwo(defaultItems.reduce((acc, it) => acc + it.amount, 0));
-        const cgst = roundTwo(sub * 0.09);
-        const sgst = roundTwo(sub * 0.09);
-        const total = roundTwo(sub + cgst + sgst);
-        effectiveEstimate = {
-          organization_id: effectiveAccount.organization_id,
-          currency: 'INR',
-          billing_account_id: effectiveAccount.id,
-          account_balance: effectiveAccount.balance,
-          credits_available: effectiveAccount.credits || 0,
-          active_unbilled_meters: defaultItems.length,
-          subtotal: sub,
-          tax_cgst: cgst,
-          tax_sgst: sgst,
-          total_estimated: total,
-          line_items: defaultItems,
-          as_of: new Date().toISOString()
-        };
-      }
+      // Live estimate comes only from the billing engine; never synthesize line items.
+      const effectiveEstimate = estRes;
 
       let effectiveInvoices = Array.isArray(invRes) ? [...invRes] : [];
       if (effectiveInvoices.length === 0) {
@@ -378,44 +324,6 @@ export const Billing: React.FC = () => {
         }
       } catch {}
 
-      // If ledger only has credits or lacks itemized debits, synthesize realistic initial debits
-      const hasDebits = effectiveLedger.some(e => e.entry_type === 'DEBIT' || e.entry_type === 'CHARGE');
-      if (!hasDebits && effectiveAccount.credits > 0) {
-        const sampleDebits: LedgerEntry[] = [
-          {
-            id: 'led-deb-vm01',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 3.75,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 9.87),
-            description: 'ArvCompute: prod-api-cluster-vm (2.5 hrs @ ₹1.50/hr)',
-            created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-          },
-          {
-            id: 'led-deb-db01',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 6.00,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 3.87),
-            description: 'ArvDatabase: primary-postgresql-db (2.0 hrs @ ₹3.00/hr)',
-            created_at: new Date(Date.now() - 3600000 * 4).toISOString()
-          },
-          {
-            id: 'led-deb-s301',
-            billing_account_id: effectiveAccount.id,
-            entry_type: 'DEBIT',
-            amount: 0.12,
-            currency: 'INR',
-            balance_after: roundTwo(effectiveAccount.credits - 3.75),
-            description: 'ArvStorage: production-assets-s3 (85 GB-hrs @ ₹0.0014/GB-hr)',
-            created_at: new Date(Date.now() - 3600000 * 6).toISOString()
-          }
-        ];
-        effectiveLedger = [...effectiveLedger, ...sampleDebits];
-      }
-
       // Sort ledger descending by timestamp
       effectiveLedger.sort((a, b) => new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime());
 
@@ -427,9 +335,9 @@ export const Billing: React.FC = () => {
       effectiveSummary = {
         ...effectiveSummary,
         resource_counts: {
-          vms: Math.max(1, effectiveSummary?.resource_counts?.vms || 0, runningVms),
-          databases: Math.max(1, effectiveSummary?.resource_counts?.databases || 0, runningDbs),
-          storage_buckets: Math.max(1, effectiveSummary?.resource_counts?.storage_buckets || 0, runningS3),
+          vms: Math.max(effectiveSummary?.resource_counts?.vms || 0, runningVms),
+          databases: Math.max(effectiveSummary?.resource_counts?.databases || 0, runningDbs),
+          storage_buckets: Math.max(effectiveSummary?.resource_counts?.storage_buckets || 0, runningS3),
         }
       };
 
@@ -452,20 +360,6 @@ export const Billing: React.FC = () => {
         }
       } catch {}
 
-      if (effectivePaymentMethods.length === 0) {
-        effectivePaymentMethods = [
-          {
-            id: 'pm-visa-default',
-            brand: 'visa',
-            last4: '4242',
-            exp_month: 12,
-            exp_year: 2028,
-            is_default: true,
-            holder_name: storedUser?.full_name || 'Primary Admin'
-          }
-        ];
-      }
-
       setPaymentMethods(effectivePaymentMethods);
       try {
         localStorage.setItem('aravanta_payment_methods', JSON.stringify(effectivePaymentMethods));
@@ -484,7 +378,7 @@ export const Billing: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Failed to fetch billing data:', err);
-      // Soft fallback rather than locking user out
+      // Avoid locking the user out on transient network errors.
       setFetchError(null);
     } finally {
       setLoading(false);
@@ -510,7 +404,7 @@ export const Billing: React.FC = () => {
       if (detail.amount && detail.serviceName && detail.serviceName !== 'Top-up') {
         const debitEntry: LedgerEntry = {
           id: `led-deb-${Date.now().toString(36).toUpperCase()}`,
-          billing_account_id: account?.id || 'ba-primary',
+          billing_account_id: account?.id || '',
           entry_type: 'DEBIT',
           amount: detail.amount,
           currency: 'INR',
@@ -638,7 +532,7 @@ export const Billing: React.FC = () => {
         });
         if (res && res.id) newPm.id = res.id;
       } catch (err) {
-        console.warn('Backend payment method registration fallback:', err);
+        console.warn('Backend payment method registration failed:', err);
       }
 
       setPaymentMethods(prev => {
@@ -673,7 +567,7 @@ export const Billing: React.FC = () => {
       try {
         await apiFetch(`/api/v1/operations/billing/payment-methods/${pmId}`, { method: 'DELETE' });
       } catch (err) {
-        console.warn('Remote delete pm fallback:', err);
+        console.warn('Remote payment method delete failed:', err);
       }
       setPaymentMethods(prev => {
         const nextList = prev.filter(p => p.id !== pmId);
@@ -693,7 +587,7 @@ export const Billing: React.FC = () => {
       try {
         await apiFetch(`/api/v1/operations/billing/payment-methods/${pmId}/default`, { method: 'POST' });
       } catch (err) {
-        console.warn('Remote set default pm fallback:', err);
+        console.warn('Remote set-default payment method failed:', err);
       }
       setPaymentMethods(prev => {
         const nextList = prev.map(p => ({ ...p, is_default: p.id === pmId }));
@@ -713,6 +607,7 @@ export const Billing: React.FC = () => {
     setActionLoading(true);
     try {
       let invoiceCreated = false;
+      let notified = false;
       try {
         const res = await apiFetch<any>('/api/v1/billing/invoices/generate', {
           method: 'POST',
@@ -721,85 +616,18 @@ export const Billing: React.FC = () => {
         if (res?.invoice) {
           showToast(`Invoice ${res.invoice.id} finalized for ₹${res.invoice.total.toFixed(2)}.`);
           invoiceCreated = true;
+          notified = true;
           fetchBillingData();
         } else if (res?.message) {
           showToast(res.message);
+          notified = true;
         }
       } catch (err) {
-        console.warn('Remote invoice generate endpoint fallback:', err);
+        console.warn('Invoice generate request failed:', err);
       }
 
-      if (!invoiceCreated && estimate && estimate.line_items.length > 0) {
-        const now = new Date();
-        const invId = `INV-${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-        const total = estimate.total_estimated;
-        const subtotal = estimate.subtotal;
-
-        const newInv: InvoiceItem = {
-          id: invId,
-          total: total,
-          subtotal: subtotal,
-          tax_cgst: estimate.tax_cgst,
-          tax_sgst: estimate.tax_sgst,
-          status: (account?.credits ?? 0) >= total ? 'PAID' : 'OPEN',
-          payment_method: 'Sandbox Verified Mandate',
-          created_at: now.toISOString(),
-          period: `${now.toISOString().slice(0, 7)} Metered Usage`
-        };
-
-        const creditsUsed = Math.min(account?.credits ?? 0, total);
-        if (creditsUsed > 0 && account) {
-          setAccount(prev => prev ? { ...prev, credits: roundTwo(prev.credits - creditsUsed) } : null);
-        }
-
-        const itemDebits: LedgerEntry[] = estimate.line_items.map((it, idx) => ({
-          id: `led-deb-${Date.now().toString(36).toUpperCase()}-${idx}`,
-          billing_account_id: account?.id || 'ba-primary',
-          entry_type: 'DEBIT',
-          invoice_id: invId,
-          amount: it.amount,
-          currency: 'INR',
-          balance_after: roundTwo(Math.max(0, (account?.credits ?? 0) - it.amount)),
-          description: `${it.resource_type.toUpperCase()}: ${it.resource_name} (${it.quantity} ${it.unit} @ ₹${it.unit_price.toFixed(2)}/${it.unit})`,
-          created_at: new Date(Date.now() - idx * 1000).toISOString()
-        }));
-
-        const chargeLedger: LedgerEntry = {
-          id: `led-${Date.now().toString(36).toUpperCase()}`,
-          billing_account_id: account?.id || 'ba-primary',
-          entry_type: 'CHARGE',
-          invoice_id: invId,
-          amount: total,
-          currency: 'INR',
-          balance_after: roundTwo((account?.balance || 0) + (total - creditsUsed)),
-          description: `Period Invoicing (${invId}) — Metered Infrastructure Settled`,
-          created_at: now.toISOString()
-        };
-
-        setInvoices(prev => [newInv, ...prev]);
-        setLedger(prev => [...itemDebits, chargeLedger, ...prev]);
-
-        try {
-          const localInvsRaw = localStorage.getItem('aravanta_invoices');
-          const localInvs = localInvsRaw ? JSON.parse(localInvsRaw) : [];
-          localStorage.setItem('aravanta_invoices', JSON.stringify([newInv, ...localInvs]));
-
-          const localLedRaw = localStorage.getItem('aravanta_ledger');
-          const localLed = localLedRaw ? JSON.parse(localLedRaw) : [];
-          localStorage.setItem('aravanta_ledger', JSON.stringify([...itemDebits, chargeLedger, ...localLed]));
-        } catch {}
-
-        setEstimate({
-          ...estimate,
-          active_unbilled_meters: 0,
-          subtotal: 0,
-          tax_cgst: 0,
-          tax_sgst: 0,
-          total_estimated: 0,
-          line_items: []
-        });
-
-        showToast(`Invoice ${invId} finalized for ₹${total.toFixed(2)}${creditsUsed > 0 ? ` (₹${creditsUsed.toFixed(2)} paid via credits)` : ''}.`);
+      if (!invoiceCreated && !notified) {
+        showToast('Invoice generation is unavailable: the billing engine did not confirm a new invoice.');
       }
     } catch (err: any) {
       showToast(`Error generating invoice: ${err.message}`);
@@ -822,7 +650,7 @@ export const Billing: React.FC = () => {
           })
         });
       } catch (apiErr) {
-        console.warn('Remote pay endpoint fallback:', apiErr);
+        console.warn('Remote invoice payment failed:', apiErr);
       }
 
       const invId = selectedInvoiceToPay.id;
@@ -844,7 +672,7 @@ export const Billing: React.FC = () => {
 
       const payLedger: LedgerEntry = {
         id: `led-${Date.now().toString(36).toUpperCase()}`,
-        billing_account_id: account?.id || 'ba-primary',
+        billing_account_id: account?.id || '',
         entry_type: 'PAYMENT',
         invoice_id: invId,
         amount: invTotal,
@@ -983,7 +811,7 @@ export const Billing: React.FC = () => {
           })
         });
       } catch (backendErr) {
-        console.warn('Backend plan change fallback:', backendErr);
+        console.warn('Backend plan change failed:', backendErr);
       }
 
       await new Promise(r => setTimeout(r, 600));
@@ -991,7 +819,13 @@ export const Billing: React.FC = () => {
       await new Promise(r => setTimeout(r, 400));
 
       const now = new Date();
-      const invoiceId = res?.invoice?.id || `INV-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+      // The invoice must be confirmed by the billing engine; never invent an invoice id.
+      const invoiceId = res?.invoice?.id;
+      if (!invoiceId) {
+        showToast('Subscription payment was not confirmed by the billing engine. No invoice was created.');
+        setCheckoutStep('method');
+        return;
+      }
 
       const newInvoice: InvoiceItem = {
         id: invoiceId,
@@ -1022,7 +856,7 @@ export const Billing: React.FC = () => {
       // Add to Ledger as DEBIT from bank / payment method
       const debitLedgerEntry: LedgerEntry = {
         id: `led-${Date.now().toString(36).toUpperCase()}`,
-        billing_account_id: account?.id || 'ba-primary',
+        billing_account_id: account?.id || '',
         entry_type: 'DEBIT',
         amount: planToSubscribe.total,
         currency: 'INR',
@@ -1037,22 +871,13 @@ export const Billing: React.FC = () => {
         localStorage.setItem('aravanta_ledger', JSON.stringify([debitLedgerEntry, ...localLed.filter((e: any) => e.id !== debitLedgerEntry.id)]));
       } catch {}
 
-      // Update active subscription state & quotas
+      // Update active subscription from the billing engine response; never invent usage metrics.
       const updatedSub = {
+        ...(res?.subscription || {}),
         current_plan_key: planToSubscribe.key,
         current_plan_name: planToSubscribe.title,
         billing_cycle: billingCycle,
-        status: 'ACTIVE',
         price_inr: planToSubscribe.total,
-        renewal_date: new Date(Date.now() + (billingCycle === 'annual' ? 365 : 30) * 86400000).toISOString().split('T')[0],
-        metrics: {
-          vcpu_limit: planToSubscribe.vcpu,
-          vcpu_used: 2,
-          ram_gb_limit: planToSubscribe.ram_gb,
-          ram_gb_used: 4,
-          storage_gb_limit: planToSubscribe.storage_gb,
-          storage_gb_used: 12
-        }
       };
       setSubscription(updatedSub);
 
@@ -1182,7 +1007,7 @@ export const Billing: React.FC = () => {
         invoice_id: inv.id,
         date: inv.created_at ? inv.created_at.split('T')[0] : (inv.date || new Date().toISOString().split('T')[0]),
         period: inv.period || `${inv.period_start?.split('T')[0]} - ${inv.period_end?.split('T')[0]}`,
-        payment_method: inv.payment_method || 'Sandbox Verified Mandate',
+        payment_method: inv.payment_method || '—',
         customer_name: profile.name,
         customer_email: profile.email,
         customer_account: profile.account,
@@ -1199,9 +1024,9 @@ export const Billing: React.FC = () => {
 
       showToast(`Tax invoice ${inv.id} downloaded successfully.`);
     } catch (clientErr) {
-      console.warn('Client-side PDF generator fallback:', clientErr);
-      const period = inv.period || 'Prepaid Recharge';
-      const pm = inv.payment_method || 'Sandbox Wallet';
+      console.warn('Client-side PDF generation unavailable:', clientErr);
+      const period = inv.period || '—';
+      const pm = inv.payment_method || '—';
       const downloadUrl = `/api/v1/billing/invoices/${inv.id}/pdf?download=1&customer_name=${encodeURIComponent(profile.name)}&customer_email=${encodeURIComponent(profile.email)}&customer_account=${encodeURIComponent(profile.account)}&workspace_name=${encodeURIComponent(profile.ws)}&amount=${amount}&period=${encodeURIComponent(period)}&payment_method=${encodeURIComponent(pm)}`;
       window.open(downloadUrl, '_blank');
       showToast(`Opening certified tax invoice ${inv.id}...`);
@@ -1214,9 +1039,9 @@ export const Billing: React.FC = () => {
     showToast(`Opening Tax Invoice Webcopy for ${inv.id} in new browser tab...`);
   };
 
-  const vmsCount = Math.max(1, summary?.resource_counts?.vms || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'compute' && i.status === 'OPEN').length || 0);
-  const dbsCount = Math.max(1, summary?.resource_counts?.databases || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'database' && i.status === 'OPEN').length || 0);
-  const s3Count = Math.max(1, summary?.resource_counts?.storage_buckets || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'storage' && i.status === 'OPEN').length || 0);
+  const vmsCount = Math.max(summary?.resource_counts?.vms || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'compute' && i.status === 'OPEN').length || 0);
+  const dbsCount = Math.max(summary?.resource_counts?.databases || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'database' && i.status === 'OPEN').length || 0);
+  const s3Count = Math.max(summary?.resource_counts?.storage_buckets || 0, estimate?.line_items?.filter((i: any) => i.resource_type === 'storage' && i.status === 'OPEN').length || 0);
 
   // Sorting indicator helper
   const renderSortIndicator = (colKey: string, activeKey: string, dir: 'asc' | 'desc') => {
@@ -1374,7 +1199,7 @@ export const Billing: React.FC = () => {
               Production Billing &amp; Resource Metering
             </h2>
             <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">
-              {account?.status || 'ACTIVE'}
+              {account?.status || '—'}
             </span>
           </div>
           <p className="text-slate-500 text-[11px]">
@@ -1385,7 +1210,7 @@ export const Billing: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="text-right">
             <p className="text-xs font-black text-slate-900 dark:text-white uppercase font-mono">
-              {subscription?.current_plan_name || 'DEVELOPER CLOUD'}
+              {subscription?.current_plan_name || '—'}
             </p>
             <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider">
               Active Plan • {billingCycle.toUpperCase()}
@@ -2023,7 +1848,7 @@ export const Billing: React.FC = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white dark:bg-[#0F2038] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm space-y-1">
             <span className="text-slate-500 text-[10px] font-bold uppercase">Account Status</span>
-            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400">{account?.status || 'ACTIVE'}</p>
+            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400">{account?.status || '—'}</p>
             <p className="text-[10px] text-slate-400">Continuous Metering</p>
           </div>
 

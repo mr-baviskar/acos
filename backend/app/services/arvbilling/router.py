@@ -478,29 +478,30 @@ def get_billing_summary(
     if s3_count == 0:
         s3_count = db.query(StorageBucket).count()
 
-    mtd_spend_inr = estimate.get("total_estimated", 0.0)
-    if mtd_spend_inr == 0.0:
-        # Dynamic active burn rate from running database instances
-        computed_burn = (vm_count * 1250.0) + (db_count * 1850.0) + (s3_count * 120.0)
-        mtd_spend_inr = round(max(3220.0, computed_burn), 2)
+    # Real metered spend only. When nothing has been metered we report 0 and
+    # flag it explicitly instead of inventing a cost from a formula (invariant #1).
+    mtd_spend_inr = round(estimate.get("total_estimated", 0.0), 2)
+    metering_status = "METERED" if mtd_spend_inr > 0 else "NO_USAGE_METERED"
 
     mtd_spend_usd = round(mtd_spend_inr / 83.0, 2)
     proj_spend_usd = round(mtd_spend_usd * 1.3, 2)
 
+    # Never invent an identity — surface nulls when there is no authenticated user.
     user_info = {
-        "id": current_user.id if current_user else "usr-admin",
-        "account_id": (current_user.account_id if current_user and getattr(current_user, "account_id", None) else "ARV-ACC-100001"),
-        "email": current_user.email if current_user else "billing@aravanta.cloud",
-        "full_name": current_user.full_name if current_user else "Yash Baviskar",
+        "id": getattr(current_user, "id", None),
+        "account_id": getattr(current_user, "account_id", None),
+        "email": getattr(current_user, "email", None),
+        "full_name": getattr(current_user, "full_name", None),
         "organization_id": org_id,
-        "role": current_user.role if current_user else "SuperAdmin",
-    }
+        "role": getattr(current_user, "role", None),
+    } if current_user else None
 
     return {
         "monthly_budget_usd": 100.00,
         "mtd_spend_inr": mtd_spend_inr,
         "mtd_spend_usd": mtd_spend_usd,
         "projected_spend_usd": proj_spend_usd,
+        "metering_status": metering_status,
         "currency": account.currency,
         "account_balance": account.balance,
         "credits": account.credits,
@@ -532,40 +533,8 @@ def get_cost_breakdown(
         type_costs[rtype] = type_costs.get(rtype, 0.0) + item.get("amount", 0.0)
         type_counts[rtype] = type_counts.get(rtype, 0) + 1
 
-    # Fallback to computing live run-rate from active instances in database
-    if sum(type_costs.values()) == 0:
-        vms = db.query(ComputeInstance).filter(ComputeInstance.status.in_(["RUNNING", "PROVISIONING"])).all()
-        if vms:
-            vm_spend = sum(
-                (2400.0 if "xlarge" in (vm.instance_type or "") else (1200.0 if "large" in (vm.instance_type or "") else 650.0))
-                for vm in vms
-            )
-            type_costs["compute"] = round(vm_spend, 2)
-            type_counts["compute"] = len(vms)
-
-        dbs = db.query(DatabaseInstance).filter(DatabaseInstance.status.in_(["AVAILABLE", "RUNNING", "READY"])).all()
-        if dbs:
-            type_costs["database"] = round(len(dbs) * 1850.0, 2)
-            type_counts["database"] = len(dbs)
-
-        clusters = db.query(KubeCluster).filter(KubeCluster.status.in_(["RUNNING", "READY", "ACTIVE"])).all()
-        if clusters:
-            type_costs["kubernetes"] = round(len(clusters) * 2200.0, 2)
-            type_counts["kubernetes"] = len(clusters)
-
-        buckets = db.query(StorageBucket).all()
-        if buckets:
-            type_costs["storage"] = round(sum(float(b.monthly_cost or 120.0) for b in buckets), 2)
-            type_counts["storage"] = len(buckets)
-
-        try:
-            from app.services.arvfunctions.models import ArvFunction
-            fns = db.query(ArvFunction).filter(ArvFunction.status == "ACTIVE").all()
-            if fns:
-                type_costs["functions"] = round(sum(max(25.0, (fn.invocation_count or 0) * 0.005) for fn in fns), 2)
-                type_counts["functions"] = len(fns)
-        except Exception:
-            pass
+    # No formula-derived fallback: if nothing has been metered we return an empty
+    # breakdown and the console renders an honest "no usage metered" state (#1).
 
     total = sum(type_costs.values())
     if total == 0:

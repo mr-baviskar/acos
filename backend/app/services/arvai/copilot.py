@@ -21,6 +21,17 @@ from .retrieval import grounding_engine
 from .knowledge_base import knowledge_base
 
 
+def _tval(value, unit: str = "") -> str:
+    """Render a telemetry reading honestly — never invent a number.
+
+    When the underlying connector has no live telemetry (value is None) we say so
+    instead of substituting a fake default (AGENTS.md invariant #1).
+    """
+    if value is None:
+        return "N/A (no telemetry)"
+    return f"{value}{unit}"
+
+
 class ConsoleCopilotEngine:
     """
     Console Copilot provides grounded, read-only answers to developer and SRE queries.
@@ -575,7 +586,7 @@ class ConsoleCopilotEngine:
             f"### ArvCompute Fleet Overview\n"
             f"You have **{len(vms)} instances** provisioned (**{running} running**, **{len(vms) - running} stopped**):\n\n"
             f"{vm_lines}\n\n"
-            f"Telemetry via Observability Hub reports average fleet CPU at **{tel.get('cluster_cpu_utilization_pct', 24.5)}%**.\n"
+            f"Telemetry via Observability Hub reports average fleet CPU at **{_tval(tel.get('cluster_cpu_utilization_pct'), '%')}**.\n"
             f"*Read-only query completed. No infrastructure changes applied.*"
         )
         return {
@@ -605,10 +616,10 @@ class ConsoleCopilotEngine:
             f"Active Kubernetes Clusters in workspace:\n\n"
             f"{c_lines}\n\n"
             f"**Live Observability Telemetry**:\n"
-            f"- **Total Nodes**: {tel.get('active_nodes', 3)} active\n"
-            f"- **Total Pods**: {tel.get('total_pods', 18)} running ({tel.get('unhealthy_pods', 0)} crashlooping)\n"
-            f"- **P95 Service Mesh Latency**: {tel.get('p95_latency_ms', 14.2)} ms\n"
-            f"- **Error Rate**: {tel.get('error_rate_pct', 0.02)}%\n\n"
+            f"- **Total Nodes**: {_tval(tel.get('active_nodes'))} active\n"
+            f"- **Total Pods**: {_tval(tel.get('total_pods'))} running ({_tval(tel.get('unhealthy_pods'))} crashlooping)\n"
+            f"- **P95 Service Mesh Latency**: {_tval(tel.get('p95_latency_ms'), ' ms')}\n"
+            f"- **Error Rate**: {_tval(tel.get('error_rate_pct'), '%')}\n\n"
             f"All clusters are healthy and reporting upstream CNCF conformity."
         )
         return {
@@ -775,10 +786,10 @@ class ConsoleCopilotEngine:
             f"### Observability Hub — Alerts & Incident Management\n\n"
             f"{alert_text}"
             f"**Telemetry Health Metrics**:\n"
-            f"- **Cluster Status**: **{tel.get('status', 'HEALTHY')}**\n"
-            f"- **Fleet CPU Utilization**: {tel.get('cluster_cpu_utilization_pct', 24.5)}%\n"
-            f"- **P95 Latency**: {tel.get('p95_latency_ms', 14.2)} ms\n"
-            f"- **Active Monitored Pods**: {tel.get('total_pods', 18)}\n\n"
+            f"- **Cluster Status**: **{tel.get('status') or 'NO_TELEMETRY'}**\n"
+            f"- **Fleet CPU Utilization**: {_tval(tel.get('cluster_cpu_utilization_pct'), '%')}\n"
+            f"- **P95 Latency**: {_tval(tel.get('p95_latency_ms'), ' ms')}\n"
+            f"- **Active Monitored Pods**: {_tval(tel.get('total_pods'))}\n\n"
             f"Navigate to the [Incidents / War-Room](/incidents) or [Alerts](/alerts) console to acknowledge or investigate."
         )
         return {
@@ -941,7 +952,7 @@ class ConsoleCopilotEngine:
                 f"- **Kubernetes**: {len(clusters)} clusters ({sum(c.get('pod_count', 0) for c in clusters)} pods)\n"
                 f"- **Databases**: {len(dbs)} managed engines (Patroni HA)\n"
                 f"- **Storage**: {len(buckets)} S3-compatible buckets\n"
-                f"- **Observability**: **{tel.get('status', 'HEALTHY')}** (P95: {tel.get('p95_latency_ms', 14.2)}ms, Error Rate: {tel.get('error_rate_pct', 0.02)}%)\n\n"
+                f"- **Observability**: **{tel.get('status') or 'NO_TELEMETRY'}** (P95: {_tval(tel.get('p95_latency_ms'), 'ms')}, Error Rate: {_tval(tel.get('error_rate_pct'), '%')})\n\n"
                 "**How I can assist you**:\n"
                 "- **Live Queries**: Virtual machines, Kubernetes pod health, billing in INR/USD, databases, active alerts.\n"
                 "- **How-To & Guides**: S3 object storage in ArvStore, Patroni failover, TOTP MFA, 4-tier RBAC, canary rollbacks.\n"

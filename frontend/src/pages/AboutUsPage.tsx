@@ -14,7 +14,6 @@ import {
   Sparkles,
   ChevronRight,
   Rocket,
-  Gauge,
 } from 'lucide-react';
 
 import { Navbar, LandingView } from '../components/ui/Navbar';
@@ -34,7 +33,6 @@ interface PageProps {
 const stats = [
   { label: 'Cloud Regions', value: '4', icon: Globe2, tone: 'gold' },
   { label: 'Avg VM Boot', value: '48s', icon: Server, tone: 'emerald' },
-  { label: 'Uptime (6m)', value: '99.98%', icon: Gauge, tone: 'gold' },
   { label: 'Open-Source Modules', value: '32', icon: Cloud, tone: 'sky' },
 ];
 

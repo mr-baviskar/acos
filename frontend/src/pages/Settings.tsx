@@ -15,8 +15,15 @@ interface ServiceHealthItem {
   latency_ms: number;
 }
 
+interface MonitoringMetrics {
+  p95_latency_ms: number | null;
+  error_rate_percent: number | null;
+  uptime_percent: number | null;
+}
+
 export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
   const [healthData, setHealthData] = useState<{ overall: string; services: ServiceHealthItem[]; checked_at: string } | null>(null);
+  const [metrics, setMetrics] = useState<MonitoringMetrics | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchHealth = async () => {
@@ -31,8 +38,19 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
     }
   };
 
+  const fetchMetrics = async () => {
+    try {
+      const data = await apiFetch<MonitoringMetrics>('/api/v1/monitoring/metrics', { token });
+      setMetrics(data);
+    } catch (err) {
+      console.error('Failed to fetch monitoring metrics:', err);
+      setMetrics(null);
+    }
+  };
+
   useEffect(() => {
     fetchHealth();
+    fetchMetrics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -152,34 +170,25 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
           </div>
 
           <div className="space-y-3">
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">Monthly Availability SLA Target:</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">99.95% (Achieved: 99.98%)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full w-[99.98%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">Monthly Availability:</span>
+              <strong className={typeof metrics?.uptime_percent === 'number' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}>
+                {typeof metrics?.uptime_percent === 'number' ? `${metrics.uptime_percent}%` : 'Not measured'}
+              </strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">P95 Latency Threshold (&lt; 200ms):</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">38.5ms (Passing)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-blue-500 h-full w-[25%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">P95 Latency:</span>
+              <strong className={typeof metrics?.p95_latency_ms === 'number' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}>
+                {typeof metrics?.p95_latency_ms === 'number' ? `${metrics.p95_latency_ms}ms` : 'Not measured'}
+              </strong>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">HTTP 5xx Error Rate (&lt; 0.1%):</span>
-                <strong className="text-emerald-600 dark:text-emerald-400">0.02% (Passing)</strong>
-              </div>
-              <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div className="bg-emerald-500 h-full w-[5%]" />
-              </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex justify-between items-center">
+              <span className="text-slate-600 dark:text-slate-400">HTTP 5xx Error Rate:</span>
+              <strong className={typeof metrics?.error_rate_percent === 'number' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}>
+                {typeof metrics?.error_rate_percent === 'number' ? `${metrics.error_rate_percent}%` : 'Not measured'}
+              </strong>
             </div>
           </div>
         </div>

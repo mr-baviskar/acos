@@ -52,15 +52,19 @@ interface ResourceItem {
   type: 'container' | 'database' | 'compute' | 'networking' | 'storage';
   engine: string;
   region: string;
-  env: 'production' | 'staging' | 'development';
-  status: 'RUNNING' | 'PROVISIONING' | 'STOPPED' | 'ERROR';
-  cpu: number;
-  memoryMb: number;
-  specs: string;
-  uptime: string;
-  createdAt: string;
-  privateIp: string;
-  endpoint: string;
+  env: 'production' | 'staging' | 'development' | 'unknown';
+  // UNKNOWN is the honest state when the registry reports a lifecycle value we
+  // cannot confirm with a provider observation (AGENTS.md invariant #2).
+  status: 'RUNNING' | 'PROVISIONING' | 'STOPPED' | 'ERROR' | 'UNKNOWN';
+  // Nullable: only a monitoring agent / provider may supply these. Never defaulted.
+  cpu: number | null;
+  memoryMb: number | null;
+  specs: string | null;
+  uptime: string | null;
+  createdAt: string | null;
+  privateIp: string | null;
+  endpoint: string | null;
+  // Real per-resource health samples. Empty when no telemetry source exists.
   sparkline: number[];
 }
 
@@ -160,7 +164,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
   // Fleet state initialized from SQL backend
   const [fleet, setFleet] = useState<ResourceItem[]>([]);
   const [pipelines, setPipelines] = useState<PipelineRun[]>([]);
-  const [monthlyRunRateInr, setMonthlyRunRateInr] = useState<number>(4820);
+  // null => no metered spend available yet (never defaulted to a made-up number).
+  const [monthlyRunRateInr, setMonthlyRunRateInr] = useState<number | null>(null);
 
   // Real-time FinOps cost breakdown and recently accessed services
   const [costBreakdown, setCostBreakdown] = useState<ServiceCostItem[]>([]);
@@ -176,7 +181,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     return () => window.removeEventListener('acos:recent-services-updated', handleRecentUpdate);
   }, []);
 
-  // Helper to map backend inventory resources to UI fleet items
+  // Helper to map backend inventory resources to UI fleet items.
+  // Nothing is invented here: any field the registry does not report stays null so
+  // the console renders an honest "unavailable" state instead of a plausible lie.
   const mapToResourceItem = useCallback((item: any): ResourceItem => {
     const rawType = (item.type || '').toLowerCase();
     let normalizedType: ResourceItem['type'] = 'container';
@@ -184,93 +191,44 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     else if (rawType.includes('compute') || rawType.includes('vm')) normalizedType = 'compute';
     else if (rawType.includes('net') || rawType.includes('alb') || rawType.includes('vpc')) normalizedType = 'networking';
     else if (rawType.includes('storage') || rawType.includes('s3') || rawType.includes('bucket')) normalizedType = 'storage';
-    else normalizedType = 'container';
 
-    const rawStatus = (item.status || 'RUNNING').toUpperCase();
-    let normalizedStatus: ResourceItem['status'] = 'RUNNING';
-    if (rawStatus === 'PROVISIONING' || rawStatus === 'PENDING' || rawStatus === 'DEPLOYING') normalizedStatus = 'PROVISIONING';
-    else if (rawStatus === 'STOPPED' || rawStatus === 'PAUSED' || rawStatus === 'DISABLED') normalizedStatus = 'STOPPED';
-    else if (rawStatus === 'ERROR' || rawStatus === 'FAILED' || rawStatus === 'DEGRADED') normalizedStatus = 'ERROR';
-    else normalizedStatus = 'RUNNING';
+    const rawStatus = (item.status || '').toUpperCase();
+    let normalizedStatus: ResourceItem['status'] = 'UNKNOWN';
+    if (rawStatus === 'RUNNING' || rawStatus === 'AVAILABLE' || rawStatus === 'ACTIVE') normalizedStatus = 'RUNNING';
+    else if (rawStatus === 'PROVISIONING' || rawStatus === 'STARTING' || rawStatus === 'PENDING' || rawStatus === 'DEPLOYING') normalizedStatus = 'PROVISIONING';
+    else if (rawStatus === 'STOPPED' || rawStatus === 'STOPPING' || rawStatus === 'PAUSED' || rawStatus === 'DISABLED') normalizedStatus = 'STOPPED';
+    else if (rawStatus === 'ERROR' || rawStatus === 'FAILED' || rawStatus === 'DEGRADED' || rawStatus === 'MISSING_AT_PROVIDER') normalizedStatus = 'ERROR';
 
-    const env = ['production', 'staging', 'development'].includes(item.env) ? item.env : 'production';
-    const cpu = typeof item.cpu === 'number' ? item.cpu : (item.cpu_usage ? Math.round(item.cpu_usage) : 16);
-    const memoryMb = item.memory_mb || item.memoryMb || 1024;
-
-    const baseVal = Math.max(5, Math.min(90, cpu));
-    const seed = (item.id || '').split('').reduce((acc: number, c: string) => acc + c.charCodeAt(0), 0);
-    const sparkline = [
-      Math.max(2, baseVal - (seed % 7)),
-      Math.max(2, baseVal + ((seed + 2) % 9) - 4),
-      Math.max(2, baseVal - ((seed + 4) % 6)),
-      baseVal,
-      Math.max(2, baseVal + ((seed + 6) % 8) - 3),
-      Math.max(2, baseVal + ((seed + 8) % 5) - 2),
-      baseVal
-    ];
+    const env = ['production', 'staging', 'development'].includes(item.env) ? item.env : 'unknown';
+    const cpu = typeof item.cpu === 'number' ? item.cpu
+      : (typeof item.cpu_usage === 'number' ? Math.round(item.cpu_usage) : null);
+    const memoryMb = typeof item.memory_mb === 'number' ? item.memory_mb
+      : (typeof item.memoryMb === 'number' ? item.memoryMb : null);
 
     return {
       id: item.id,
       name: item.name,
       type: normalizedType,
-      engine: item.engine || item.provider || 'Aravanta Engine',
-      region: item.region || 'ap-south-1',
+      engine: item.engine || item.provider || 'Unspecified',
+      region: item.region || '—',
       env: env as any,
       status: normalizedStatus,
       cpu,
       memoryMb,
-      specs: item.specs || `${cpu * 2} vCPU • ${Math.round(memoryMb / 1024)} GB`,
-      uptime: item.uptime || '99.99%',
-      createdAt: item.created_at || item.createdAt || new Date().toISOString(),
-      privateIp: item.private_ip || item.privateIp || '10.0.1.15',
-      endpoint: item.endpoint || `${item.name}.internal.aravanta.net`,
-      sparkline
+      specs: item.specs || null,
+      uptime: item.uptime || null,
+      createdAt: item.created_at || item.createdAt || null,
+      privateIp: item.private_ip || item.privateIp || null,
+      endpoint: item.endpoint || null,
+      // No per-resource health-history endpoint exists yet, so we never synthesise one.
+      sparkline: []
     };
   }, []);
 
-  // IaC Templates Library
-  const iacTemplates: IaCTemplate[] = [
-    {
-      id: 'iac-vpc-ha',
-      name: 'Production 3-Tier VPC & Subnet Mesh',
-      category: 'Networking',
-      version: 'v2.4.1',
-      provider: 'Terraform',
-      resourceCount: 14,
-      lastApplied: '2h ago',
-      description: 'Multi-AZ public/private subnets, NAT Gateways, Route Tables, and Network ACLs.'
-    },
-    {
-      id: 'iac-pg-ha',
-      name: 'HA PostgreSQL Cluster with Standby Replica',
-      category: 'Database',
-      version: 'v1.8.0',
-      provider: 'OpenTofu',
-      resourceCount: 6,
-      lastApplied: 'Yesterday',
-      description: 'Synchronous replication, automatic failover, daily automated snapshots with 30d retention.'
-    },
-    {
-      id: 'iac-k8s-nodes',
-      name: 'Kubernetes EKS/ArvKube Node Auto-Scaler',
-      category: 'Compute Fleet',
-      version: 'v3.2.0',
-      provider: 'Terraform',
-      resourceCount: 9,
-      lastApplied: '3d ago',
-      description: 'Cluster autoscaler configuration, spot instance harvesting, and containerd runtime.'
-    },
-    {
-      id: 'iac-faas-gateway',
-      name: 'Serverless EventBridge & Microservices Bus',
-      category: 'Serverless',
-      version: 'v1.4.0',
-      provider: 'OpenTofu',
-      resourceCount: 8,
-      lastApplied: '5d ago',
-      description: 'API Gateway L7 router, FIFO SQS queues, dead-letter re-routing, and Lambda workers.'
-    }
-  ];
+  // IaC blueprint library.
+  // There is no blueprint registry endpoint yet, so this stays empty and the UI
+  // renders an honest "not configured" state rather than a seeded fake catalog.
+  const iacTemplates: IaCTemplate[] = [];
 
   // Fetch telemetry and live SQL fleet from backend
   const fetchDashboardData = useCallback(async () => {
@@ -289,19 +247,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
       ]);
 
       if (resMetrics) setMetrics(resMetrics);
-      if (Array.isArray(resTimeseries) && resTimeseries.length > 0) {
-        setTimeseries(resTimeseries);
-      } else {
-        setTimeseries([
-          { time: '00:00', cpu: 22, memory: 58, requests: 4200, errors: 2 },
-          { time: '04:00', cpu: 18, memory: 54, requests: 3100, errors: 1 },
-          { time: '08:00', cpu: 32, memory: 64, requests: 8900, errors: 5 },
-          { time: '12:00', cpu: 45, memory: 72, requests: 14200, errors: 8 },
-          { time: '16:00', cpu: 38, memory: 68, requests: 12100, errors: 4 },
-          { time: '20:00', cpu: 28, memory: 62, requests: 7800, errors: 3 },
-          { time: '24:00', cpu: 24, memory: 60, requests: 5400, errors: 2 },
-        ]);
-      }
+      // Only real Prometheus history is charted. If the backend has no telemetry
+      // source it returns [] and the panel shows an honest empty state.
+      setTimeseries(Array.isArray(resTimeseries) ? resTimeseries : []);
       if (Array.isArray(resAlerts)) setAlerts(resAlerts);
       if (Array.isArray(resIncidents)) setIncidents(resIncidents);
 
@@ -313,15 +261,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
       // Populate live deployment pipeline runs from SQL
       if (Array.isArray(resDeployments) && resDeployments.length > 0) {
         const mappedRuns: PipelineRun[] = resDeployments.slice(0, 6).map((dep: any) => {
-          const statusUpper = (dep.status || 'SUCCESS').toUpperCase();
+          const statusUpper = (dep.status || '').toUpperCase();
           const runStatus: 'SUCCESS' | 'RUNNING' | 'FAILED' =
             statusUpper.includes('FAIL') || statusUpper.includes('ERROR') ? 'FAILED' :
-            (statusUpper.includes('RUN') || statusUpper.includes('PROGRESS') || statusUpper.includes('PENDING')) ? 'RUNNING' : 'SUCCESS';
+            (statusUpper.includes('RUN') || statusUpper.includes('PROGRESS') || statusUpper.includes('PENDING')) ? 'RUNNING' :
+            statusUpper.includes('SUCCESS') ? 'SUCCESS' : 'RUNNING';
 
-          const durationSec = dep.duration_seconds || 60;
-          const durationStr = durationSec >= 60 ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s` : `${durationSec}s`;
+          // Duration is reported by the backend only once the run finishes.
+          const durationSec = typeof dep.duration_seconds === 'number' ? dep.duration_seconds : null;
+          const durationStr = durationSec === null ? '—'
+            : durationSec >= 60 ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s` : `${durationSec}s`;
 
-          let startedAtStr = 'Recently';
+          let startedAtStr = '—';
           if (dep.started_at) {
             const diffMs = Date.now() - new Date(dep.started_at).getTime();
             const diffMins = Math.floor(diffMs / 60000);
@@ -333,37 +284,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
 
           return {
             id: dep.id,
-            name: `${dep.application_name || 'workload'} :: release-${dep.environment || 'prod'}`,
-            commitHash: (dep.commit_hash || 'head').slice(0, 8),
-            commitMsg: dep.commit_message || `Release version ${dep.version || 'v1.0.0'}`,
-            branch: 'main',
+            name: `${dep.application_name || dep.id} :: ${dep.environment || 'unassigned'}`,
+            commitHash: dep.commit_hash ? String(dep.commit_hash).slice(0, 8) : '—',
+            commitMsg: dep.commit_message || '—',
+            branch: dep.branch || '—',
             status: runStatus,
             duration: durationStr,
             startedAt: startedAtStr,
-            trigger: dep.trigger || 'GitHub Actions Push',
-            steps: [
-              { name: 'Git Checkout & Lint', status: 'completed', duration: '12s', logSnippet: '✓ Code formatted with ruff & eslint. 0 warnings.' },
-              { name: 'Pytest & Vitest Unit Tests', status: runStatus === 'FAILED' ? 'failed' : 'completed', duration: '34s', logSnippet: runStatus === 'FAILED' ? 'FAIL: service integration check timed out.' : '✓ 6 passed in 6.90s. Tests verified.' },
-              { name: 'Docker Build & Tag', status: runStatus === 'FAILED' ? 'pending' : 'completed', duration: '28s', logSnippet: `✓ Pushed image to registry.aravanta.io/${dep.application_name || 'app'}:${dep.version || 'latest'}` },
-              { name: 'Kubernetes Rolling Release', status: runStatus === 'RUNNING' ? 'running' : (runStatus === 'FAILED' ? 'pending' : 'completed'), duration: '22s', logSnippet: '✓ Replicas healthy. Zero-downtime cutover complete.' },
-              { name: 'SRE Smoke Check', status: runStatus === 'RUNNING' ? 'pending' : (runStatus === 'FAILED' ? 'pending' : 'completed'), duration: '6s', logSnippet: '✓ GET /health returned 200 OK.' },
-            ]
+            trigger: dep.trigger || '—',
+            // No step-level trace endpoint exists, so we never fabricate a step log.
+            steps: []
           };
         });
         setPipelines(mappedRuns);
         setExpandedPipelineId(mappedRuns[0].id);
+      } else {
+        setPipelines([]);
       }
 
-      // Populate live FinOps cost breakdown from PostgreSQL / SQLite
-      if (Array.isArray(resCostBreakdown) && resCostBreakdown.length > 0) {
-        setCostBreakdown(resCostBreakdown);
-      }
-      if (resBillingSummary) {
-        if (resBillingSummary.mtd_spend_inr) {
-          setMonthlyRunRateInr(resBillingSummary.mtd_spend_inr);
-        }
-      } else if (resServices && (resServices.monthly_run_rate_inr || resServices.total_accrued_inr)) {
-        setMonthlyRunRateInr(resServices.monthly_run_rate_inr || resServices.total_accrued_inr);
+      // Populate live FinOps cost breakdown from PostgreSQL / SQLite.
+      // No metered usage => empty list => the panel renders "NO_USAGE_METERED".
+      setCostBreakdown(Array.isArray(resCostBreakdown) ? resCostBreakdown : []);
+      if (resBillingSummary && typeof resBillingSummary.mtd_spend_inr === 'number') {
+        setMonthlyRunRateInr(resBillingSummary.mtd_spend_inr);
+      } else if (resServices && (typeof resServices.monthly_run_rate_inr === 'number' || typeof resServices.total_accrued_inr === 'number')) {
+        setMonthlyRunRateInr(resServices.monthly_run_rate_inr ?? resServices.total_accrued_inr);
+      } else {
+        setMonthlyRunRateInr(null);
       }
 
       setLastRefreshedAt(new Date());
@@ -397,8 +344,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         r.id.toLowerCase().includes(effectiveSearch) ||
         r.engine.toLowerCase().includes(effectiveSearch) ||
         r.region.toLowerCase().includes(effectiveSearch) ||
-        r.specs.toLowerCase().includes(effectiveSearch) ||
-        r.privateIp.toLowerCase().includes(effectiveSearch);
+        (r.specs ?? '').toLowerCase().includes(effectiveSearch) ||
+        (r.privateIp ?? '').toLowerCase().includes(effectiveSearch);
 
       return matchType && matchStatus && matchSearch;
     });
@@ -440,21 +387,39 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Deployment stats computed live from pipelines
-  const deploymentSuccessRate = useMemo(() => {
-    if (!pipelines.length) return '100.0';
+  // Deployment stats computed live from pipelines. null when there is no data.
+  const deploymentSuccessRate = useMemo<number | null>(() => {
+    if (!pipelines.length) return null;
     const successful = pipelines.filter(p => p.status === 'SUCCESS').length;
-    return ((successful / pipelines.length) * 100).toFixed(1);
+    return Number(((successful / pipelines.length) * 100).toFixed(1));
   }, [pipelines]);
 
-  const avgRunTimeStr = useMemo(() => {
-    if (!pipelines.length) return '1m 42s';
-    return pipelines[0]?.duration || '1m 42s';
+  const avgRunTimeStr = useMemo<string | null>(() => {
+    if (!pipelines.length) return null;
+    return pipelines[0]?.duration ?? null;
   }, [pipelines]);
 
-  const latestCommitHash = useMemo(() => {
-    return pipelines[0]?.commitHash || 'fc3e039b';
+  const latestCommitHash = useMemo<string | null>(() => {
+    if (!pipelines.length) return null;
+    const hash = pipelines[0]?.commitHash;
+    return hash && hash !== '—' ? hash : null;
   }, [pipelines]);
+
+  const formatInr = (value: number | null) =>
+    value === null ? '—' : `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  // Age of the telemetry payload — required next to every metric (AGENTS.md #4).
+  const dataAge = useMemo<string | null>(() => {
+    const ts = metrics?.observed_at;
+    if (!ts) return null;
+    const diff = Date.now() - new Date(ts).getTime();
+    if (Number.isNaN(diff)) return null;
+    const secs = Math.max(0, Math.floor(diff / 1000));
+    if (secs < 60) return `${secs}s ago`;
+    if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
+    if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
+    return `${Math.floor(secs / 86400)}d ago`;
+  }, [metrics]);
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -487,7 +452,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         token
       });
 
-      showToast(`Provisioned '${cleanName}' successfully. Persisted to database.`, 'success');
+      showToast(`Provisioning request accepted for '${cleanName}'. No provider call is made by this path — the resource is registered and awaits provider setup.`, 'info');
       setIsProvisionModalOpen(false);
       setProvisionName('');
       await fetchDashboardData();
@@ -499,30 +464,31 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
 
   const handleRestartResource = async (res: ResourceItem) => {
     try {
-      showToast(`Restarting '${res.name}'...`, 'info');
+      showToast(`Requesting rolling restart for '${res.name}'...`, 'info');
       await apiFetch(`/api/v1/operations/infrastructure/${res.id}/restart`, {
         method: 'POST',
         token
       });
-      showToast(`Resource '${res.name}' restarted successfully.`, 'success');
+      showToast(`Restart accepted for '${res.name}'.`, 'success');
       await fetchDashboardData();
     } catch (err: any) {
-      showToast(err.message || `Failed to restart ${res.name}`, 'error');
+      // The generic operations path has no provider driver, so it refuses honestly.
+      showToast(err.message || `Restart is unavailable for ${res.name}.`, 'error');
     }
   };
 
   const handleTerminateResource = async (res: ResourceItem) => {
     try {
-      showToast(`Decommissioning '${res.name}'...`, 'info');
+      showToast(`Removing '${res.name}' from the registry...`, 'info');
       await apiFetch(`/api/v1/operations/infrastructure/${res.id}`, {
         method: 'DELETE',
         token
       });
       setInspectResource(null);
-      showToast(`Resource '${res.name}' terminated and purged.`, 'error');
+      showToast(`Registry entry for '${res.name}' removed. Provider-side deletion is not wired on this path.`, 'info');
       await fetchDashboardData();
     } catch (err: any) {
-      showToast(err.message || `Failed to terminate ${res.name}`, 'error');
+      showToast(err.message || `Failed to remove ${res.name}`, 'error');
     }
   };
 
@@ -556,11 +522,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             ERROR
           </span>
         );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
+            <AlertCircle className="w-2.5 h-2.5" />
+            UNKNOWN
+          </span>
+        );
     }
   };
 
   const renderSparklineSvg = (data: number[], status: string) => {
-    const strokeColor = status === 'ERROR' ? '#ef4444' : status === 'PROVISIONING' ? '#C6923B' : '#10b981';
+    // No telemetry samples => no chart. Never draw an invented health line.
+    if (!data || data.length < 2) {
+      return <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">no samples</span>;
+    }
+    const strokeColor = status === 'ERROR' ? '#ef4444' : status === 'PROVISIONING' ? '#C6923B' : status === 'UNKNOWN' ? '#94a3b8' : '#10b981';
     const min = Math.min(...data);
     const max = Math.max(...data, 1);
     const width = 60;
@@ -614,56 +591,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
     }
   };
 
+  // Real metered cost breakdown only. The previous local formula (fixed ₹/resource
+  // rates) invented money figures and has been removed — an empty list is honest.
   const displayCostItems = useMemo<ServiceCostItem[]>(() => {
-    if (costBreakdown && costBreakdown.length > 0) {
-      return costBreakdown;
-    }
-    // Dynamic fallback calculated from active fleet items in state
-    const vmCount = fleet.filter(r => r.type === 'compute').length || 1;
-    const dbCount = fleet.filter(r => r.type === 'database').length || 1;
-    const s3Count = fleet.filter(r => r.type === 'storage').length || 1;
-
-    const computeCost = vmCount * 1250;
-    const dbCost = dbCount * 1850;
-    const s3Cost = s3Count * 120;
-    const total = computeCost + dbCost + s3Cost;
-
-    return [
-      {
-        service: 'ArvDB (Databases)',
-        service_id: 'database',
-        cost_inr: dbCost,
-        cost_usd: Number((dbCost / 83).toFixed(2)),
-        percent: Math.round((dbCost / total) * 100),
-        color: '#F59E0B',
-        resource_count: dbCount,
-        billing_type: 'HA Cluster + IOPS & Storage',
-        status: 'ACTIVE_CONSUMPTION'
-      },
-      {
-        service: 'ArvCompute (VMs)',
-        service_id: 'compute',
-        cost_inr: computeCost,
-        cost_usd: Number((computeCost / 83).toFixed(2)),
-        percent: Math.round((computeCost / total) * 100),
-        color: '#3B82F6',
-        resource_count: vmCount,
-        billing_type: 'vCPU / RAM Hourly Metered',
-        status: 'ACTIVE_CONSUMPTION'
-      },
-      {
-        service: 'ArvStore (S3)',
-        service_id: 'storage',
-        cost_inr: s3Cost,
-        cost_usd: Number((s3Cost / 83).toFixed(2)),
-        percent: Math.round((s3Cost / total) * 100),
-        color: '#10B981',
-        resource_count: s3Count,
-        billing_type: 'GB Stored + Transfer',
-        status: 'ACTIVE_CONSUMPTION'
-      }
-    ];
-  }, [costBreakdown, fleet]);
+    return costBreakdown ?? [];
+  }, [costBreakdown]);
 
   return (
     <div className="space-y-4 sm:space-y-5 text-slate-800 dark:text-slate-100 font-sans pb-10">
@@ -684,7 +616,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 text-amber-700 dark:text-amber-300 text-xs font-mono">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Active Incident ({incidents[0].id || 'INC-101'}): {incidents[0].title || 'Elevated response latency on EU edge'}</span>
+            <span>Active Incident ({incidents[0].id || incidents[0].incident_id || 'unknown id'}): {incidents[0].title || incidents[0].summary || 'untitled incident'}</span>
           </div>
           <button
             onClick={() => onNavigate?.('incidents')}
@@ -804,14 +736,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-3xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
-              {deploymentSuccessRate}%
+              {deploymentSuccessRate === null ? '—' : `${deploymentSuccessRate}%`}
             </span>
-            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">Success Rate</span>
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+              {deploymentSuccessRate === null ? 'No runs recorded' : 'Success Rate'}
+            </span>
           </div>
           <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-mono text-slate-600 dark:text-slate-400">
-            <span>Avg Run: <strong className="text-slate-900 dark:text-white">{avgRunTimeStr}</strong></span>
+            <span>Avg Run: <strong className="text-slate-900 dark:text-white">{avgRunTimeStr ?? '—'}</strong></span>
             <span className="px-1.5 py-0.5 rounded bg-[#C6923B]/10 text-[#C6923B] dark:text-[#D4A347] font-bold">
-              {latestCommitHash}
+              {latestCommitHash ?? '—'}
             </span>
           </div>
         </div>
@@ -834,8 +768,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             </span>
           </div>
           <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-mono text-slate-600 dark:text-slate-400">
-            <span>Uptime: <strong className="text-emerald-600 dark:text-emerald-400">99.98%</strong></span>
-            <span>MTTR: <strong className="text-slate-900 dark:text-white">{alerts.length > 0 ? '12m' : '0m'}</strong></span>
+            <span>
+              Uptime:{' '}
+              <strong className="text-slate-900 dark:text-white">
+                {typeof metrics?.uptime_percent === 'number' ? `${metrics.uptime_percent}%` : '—'}
+              </strong>
+            </span>
+            <span>
+              {metrics?.telemetry_status === 'NO_TELEMETRY'
+                ? 'NO_TELEMETRY'
+                : `${metrics?.source ?? 'registry-only'}${dataAge ? ` • ${dataAge}` : ''}`}
+            </span>
           </div>
         </div>
 
@@ -850,13 +793,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-3xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
-              {metrics?.cpu_usage_percent !== undefined ? `${metrics.cpu_usage_percent}%` : '24.2%'}
+              {typeof metrics?.cpu_usage_percent === 'number' ? `${metrics.cpu_usage_percent}%` : '—'}
             </span>
             <span className="text-xs text-slate-500 font-mono">Fleet CPU</span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-mono flex items-center justify-between text-slate-600 dark:text-slate-400">
-            <span>RAM: <strong className="text-slate-900 dark:text-white">{metrics?.memory_usage_percent !== undefined ? `${metrics.memory_usage_percent}%` : '52.0%'}</strong></span>
-            <span>Month: <strong className="text-[#C6923B] dark:text-[#D4A347]">₹{(monthlyRunRateInr || 4820).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+            <span>RAM: <strong className="text-slate-900 dark:text-white">{typeof metrics?.memory_usage_percent === 'number' ? `${metrics.memory_usage_percent}%` : '—'}</strong></span>
+            <span>Month: <strong className="text-[#C6923B] dark:text-[#D4A347]">{formatInr(monthlyRunRateInr)}</strong></span>
           </div>
         </div>
       </div>
@@ -884,14 +827,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         </div>
 
         <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-3">
-          {recentServices.slice(0, 4).map((service) => (
+          {recentServices.slice(0, 4).map((service, idx) => (
             <div
               key={service.id}
+              style={{ '--stagger-index': idx } as React.CSSProperties}
               onClick={() => {
                 recordServiceAccess(service.route);
                 onNavigate?.(service.route);
               }}
-              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800/90 bg-slate-50/60 dark:bg-[#141d2f]/70 hover:bg-slate-100/80 dark:hover:bg-[#141d2f] hover:border-[#C6923B]/60 transition-all cursor-pointer flex flex-col justify-between group"
+              className="animate-listItem p-3.5 rounded-xl border border-slate-200 dark:border-slate-800/90 bg-slate-50/60 dark:bg-[#141d2f]/70 hover:bg-slate-100/80 dark:hover:bg-[#141d2f] hover:border-[#C6923B]/60 transition-all cursor-pointer flex flex-col justify-between group"
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -912,7 +856,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                       {service.name}
                     </h3>
                     <p className="text-[11px] text-slate-500 font-mono truncate">
-                      {service.status || 'Operational'}
+                      {service.description || service.category}
                     </p>
                   </div>
                 </div>
@@ -949,7 +893,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             <div className="text-right">
               <span className="text-[10px] font-mono text-slate-600 dark:text-slate-400 block">TOTAL MONTH ACCRUED</span>
               <span className="text-sm sm:text-base font-black font-mono text-[#C6923B] dark:text-[#D4A347]">
-                ₹{(monthlyRunRateInr || 4820).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatInr(monthlyRunRateInr)}
               </span>
             </div>
             <button
@@ -962,6 +906,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
         </div>
 
         {/* Cost breakdown cards / progress bars */}
+        {displayCostItems.length === 0 ? (
+          <div className="py-8 text-center text-slate-500 dark:text-slate-400 font-mono text-xs border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">
+            <Wallet className="w-6 h-6 mx-auto mb-2 text-slate-400 opacity-50" />
+            <p className="font-bold text-slate-700 dark:text-slate-300">NO_USAGE_METERED</p>
+            <p className="mt-1 text-slate-500">No metered consumption recorded for this workspace yet.</p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {displayCostItems.map((item) => (
             <div
@@ -1022,6 +973,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Dense Resources Fleet Table Section */}
@@ -1128,11 +1080,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                   </td>
                 </tr>
               ) : (
-                paginatedFleet.map((resource) => (
+                paginatedFleet.map((resource, idx) => (
                   <tr
                     key={resource.id}
+                    style={{ '--stagger-index': idx } as React.CSSProperties}
                     onClick={() => setInspectResource(resource)}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
+                    className="animate-listItem hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer group"
                   >
                     {/* Name & ID */}
                     <td className="py-3 px-4">
@@ -1181,19 +1134,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                       <div className="flex items-center gap-2">
                         {renderSparklineSvg(resource.sparkline, resource.status)}
                         <span className="text-[10px] font-mono text-slate-400">
-                          {resource.cpu}%
+                          {resource.cpu === null ? '—' : `${resource.cpu}%`}
                         </span>
                       </div>
                     </td>
 
                     {/* Specifications */}
                     <td className="py-3 px-4 text-[11px] text-slate-600 dark:text-slate-300 max-w-xs truncate">
-                      {resource.specs}
+                      {resource.specs ?? '—'}
                     </td>
 
                     {/* Uptime */}
                     <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                      {resource.uptime}
+                      {resource.uptime ?? '—'}
                     </td>
 
                     {/* Actions */}
@@ -1298,6 +1251,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                     {/* Expandable Step View */}
                     {isExpanded && (
                       <div className="mt-3 pl-4 border-l-2 border-[#C6923B]/40 space-y-2 py-1 animate-fadeIn">
+                        {run.steps.length === 0 && (
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                            No step-level trace is recorded for this run.
+                          </p>
+                        )}
                         {run.steps.map((st, idx) => (
                           <div key={idx} className="text-xs font-mono">
                             <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
@@ -1340,6 +1298,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </div>
 
           {/* Area Chart */}
+          {timeseries.length === 0 ? (
+            <div className="h-56 mt-3 flex flex-col items-center justify-center text-center border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">
+              <Activity className="w-6 h-6 text-slate-400 opacity-50 mb-2" />
+              <p className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">NO_TELEMETRY</p>
+              <p className="font-mono text-[11px] text-slate-500 mt-1 px-6">
+                No Prometheus time-series source is configured, so no history is charted.
+              </p>
+            </div>
+          ) : (
           <div className="h-56 mt-3">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={timeseries}>
@@ -1364,18 +1331,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          )}
 
           <div className="flex items-center justify-center gap-6 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-mono">
             <span className="flex items-center gap-1.5 text-[#C6923B] dark:text-[#D4A347]">
               <span className="w-2 h-2 rounded-full bg-[#C6923B]" />
-              Fleet CPU: {metrics?.cpu_usage_percent !== undefined ? `${metrics.cpu_usage_percent}%` : '28.4% Avg'}
+              Fleet CPU: {typeof metrics?.cpu_usage_percent === 'number' ? `${metrics.cpu_usage_percent}%` : '—'}
             </span>
             <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Fleet RAM: {metrics?.memory_usage_percent !== undefined ? `${metrics.memory_usage_percent}%` : '64.2% Avg'}
+              Fleet RAM: {typeof metrics?.memory_usage_percent === 'number' ? `${metrics.memory_usage_percent}%` : '—'}
             </span>
             <span className="text-slate-400">
-              Threshold: 80% Max
+              Source: {metrics?.source ?? 'registry-only'}{dataAge ? ` • ${dataAge}` : ''}
             </span>
           </div>
         </div>
@@ -1399,6 +1367,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
           </button>
         </div>
 
+        {iacTemplates.length === 0 ? (
+          <div className="mt-3 py-8 text-center text-slate-500 dark:text-slate-400 font-mono text-xs border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">
+            <Code2 className="w-6 h-6 mx-auto mb-2 text-slate-400 opacity-50" />
+            <p className="font-bold text-slate-700 dark:text-slate-300">No blueprints registered</p>
+            <p className="mt-1 text-slate-500">The ArvAutomation blueprint registry is empty.</p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-3">
           {iacTemplates.map(tpl => (
             <div
@@ -1428,6 +1403,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* Tabbed Resource Detail Side-Panel */}
@@ -1489,11 +1465,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                   <div className="bg-slate-50 dark:bg-[#141d2f] p-4 rounded-xl border border-slate-300 dark:border-slate-700/80 shadow-xs space-y-2.5 font-mono">
                     <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-slate-800">
                       <span className="text-slate-600 dark:text-slate-400 font-semibold">Private IP</span>
-                      <span className="text-slate-900 dark:text-white font-bold">{inspectResource.privateIp}</span>
+                      <span className="text-slate-900 dark:text-white font-bold">{inspectResource.privateIp ?? '— not reported —'}</span>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-slate-800">
                       <span className="text-slate-600 dark:text-slate-400 font-semibold">Internal DNS</span>
-                      <span className="text-slate-900 dark:text-white font-bold truncate max-w-[240px]">{inspectResource.endpoint}</span>
+                      <span className="text-slate-900 dark:text-white font-bold truncate max-w-[240px]">{inspectResource.endpoint ?? '— not reported —'}</span>
                     </div>
                     <div className="flex justify-between py-1.5 border-b border-slate-200 dark:border-slate-800">
                       <span className="text-slate-600 dark:text-slate-400 font-semibold">Runtime Engine</span>
@@ -1505,32 +1481,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                     </div>
                     <div className="flex justify-between py-1.5">
                       <span className="text-slate-600 dark:text-slate-400 font-semibold">Created At</span>
-                      <span className="text-slate-900 dark:text-white font-bold">{new Date(inspectResource.createdAt).toLocaleString()}</span>
+                      <span className="text-slate-900 dark:text-white font-bold">
+                        {inspectResource.createdAt ? new Date(inspectResource.createdAt).toLocaleString() : '—'}
+                      </span>
                     </div>
                   </div>
 
                   <div>
                     <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">Hardware Specifications</h4>
                     <p className="p-3.5 bg-slate-50 dark:bg-[#141d2f] rounded-xl border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 font-mono text-xs font-semibold shadow-xs">
-                      {inspectResource.specs}
+                      {inspectResource.specs ?? '— none recorded —'}
                     </p>
                   </div>
 
                   <div>
                     <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">Quick Ops Actions</h4>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 gap-2.5">
                       <button 
                         onClick={() => handleRestartResource(inspectResource)}
                         className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#141d2f] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs shadow-xs hover:border-[#C6923B] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <RotateCw className="w-3.5 h-3.5 text-[#C6923B]" /> Rolling Restart
                       </button>
-                      <button 
-                        onClick={() => showToast(`Created snapshot of ${inspectResource.name}`, 'success')}
-                        className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#141d2f] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs shadow-xs hover:border-emerald-500 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <HardDrive className="w-3.5 h-3.5 text-emerald-500" /> Snapshot Backup
-                      </button>
+                      {/* Snapshot/backup is intentionally absent: no provider driver
+                          exposes a backup operation for this resource type yet. */}
                     </div>
                   </div>
                 </div>
@@ -1539,20 +1513,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
               {detailTab === 'logs' && (
                 <div className="space-y-3 font-mono">
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Live Stdout / Stderr Stream</span>
-                    <span className="flex items-center gap-1 text-emerald-500">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                      Live Tail
+                    <span>Stdout / Stderr Stream</span>
+                    <span className="flex items-center gap-1 text-slate-500">
+                      <AlertCircle className="w-3 h-3" />
+                      NO_TELEMETRY
                     </span>
                   </div>
-                  <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-slate-300 text-[10px] leading-relaxed max-h-80 overflow-y-auto space-y-1">
-                    <p className="text-slate-500">[2026-09-24T05:58:12Z] INFO: Server initialized on port 8080.</p>
-                    <p className="text-[#D4A347]">[2026-09-24T05:58:14Z] INFO: Connected to control plane. Heartbeat OK.</p>
-                    <p className="text-slate-300">[2026-09-24T05:58:20Z] DEBUG: Incoming health probe GET /health HTTP/1.1 (200 OK)</p>
-                    <p className="text-slate-300">[2026-09-24T05:58:32Z] DEBUG: Handled 240 requests in 4.2ms avg.</p>
-                    <p className="text-amber-400">[2026-09-24T05:59:02Z] WARN: Memory pressure at 68% threshold.</p>
-                    <p className="text-slate-300">[2026-09-24T05:59:15Z] DEBUG: Garbage collection reclaimed 184 MB.</p>
-                    <p className="text-emerald-400">[2026-09-24T06:00:00Z] SUCCESS: Synchronized state with replication group.</p>
+                  <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-slate-400 text-[10px] leading-relaxed">
+                    <p className="text-slate-300 font-bold">No log stream is connected for this resource.</p>
+                    <p className="mt-1.5 text-slate-500">
+                      Logs require a Loki (LOKI_URL) or host log driver to be configured. Until then this
+                      panel will not display invented entries. Configure a log source under Cloud Providers
+                      to see real output here.
+                    </p>
                   </div>
                 </div>
               )}
@@ -1561,6 +1534,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                 <div className="space-y-4">
                   <div className="p-3 bg-slate-50 dark:bg-[#141d2f] rounded-xl border border-slate-200 dark:border-slate-800">
                     <p className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">CPU Usage Profile</p>
+                    {inspectResource.sparkline.length < 2 ? (
+                      <div className="h-32 mt-2 flex flex-col items-center justify-center text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg">
+                        <Activity className="w-5 h-5 text-slate-400 opacity-50 mb-1.5" />
+                        <p className="font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">NO_TELEMETRY</p>
+                        <p className="font-mono text-[10px] text-slate-500 mt-0.5 px-4">
+                          No metric samples are available for this resource.
+                        </p>
+                      </div>
+                    ) : (
                     <div className="h-32 mt-2">
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart data={inspectResource.sparkline.map((v, i) => ({ step: i, val: v }))}>
@@ -1570,6 +1552,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ token, onNavigate, searchT
                         </LineChart>
                       </ResponsiveContainer>
                     </div>
+                    )}
                   </div>
                 </div>
               )}
