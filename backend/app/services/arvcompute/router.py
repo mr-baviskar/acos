@@ -25,6 +25,7 @@ from app.core.cloud_models import ComputeInstance, emit_notification, SSHKeyPair
 from app.core.state_guard import transition_resource_state, StateGuardViolation
 from app.core.crypto import PLATFORM_MASTER_KEY, decrypt_aes256gcm
 from app.core.providers import get_provider
+from app.core.providers.aws import resolve_aws_region, has_aws_ami
 from app.services.cloud_providers.models import CloudProviderCredential
 from app.core.jobs import create_job, dispatch_async_job, update_job_progress
 from app.core.reconciler import FleetReconciler
@@ -55,7 +56,33 @@ OS_IMAGES = [
 def _det_id(prefix: str, name: str) -> str:
     return f"{prefix}-{hashlib.md5(f'{name}-{datetime.utcnow().timestamp()}'.encode()).hexdigest()[:10]}"
 
-def _get_compute_driver_for_user(db: Session, user_id: str, preferred_provider: Optional[str] = None):
+# Default SSH login user per AMI family (matches the cloud images' baked-in users).
+_OS_SSH_USERS = (
+    ("ubuntu", "ubuntu"),
+    ("debian", "admin"),
+    ("amazon linux", "ec2-user"),
+    ("centos", "centos"),
+    ("rocky", "rocky"),
+    ("windows", "Administrator"),
+)
+
+def _ssh_username(os_image: Optional[str]) -> str:
+    osi = (os_image or "").lower()
+    for token, user in _OS_SSH_USERS:
+        if token in osi:
+            return user
+    return "ec2-user"
+
+def _key_public_key(db: Session, key_name: Optional[str]) -> Optional[str]:
+    """Look up the stored OpenSSH public key so it can be registered at the provider."""
+    if not key_name:
+        return None
+    kp = db.query(SSHKeyPair).filter(SSHKeyPair.name == key_name).first()
+    return kp.public_key if kp else None
+
+def _get_compute_driver_for_user(db: Session, user_id: str,
+                                 preferred_provider: Optional[str] = None,
+                                 aws_region: Optional[str] = None):
     p_pref = (preferred_provider or "").upper().strip()
 
     # If user explicitly requested sandbox, return sandbox immediately
@@ -74,6 +101,9 @@ def _get_compute_driver_for_user(db: Session, user_id: str, preferred_provider: 
         if cred:
             try:
                 raw_creds = json.loads(decrypt_aes256gcm(PLATFORM_MASTER_KEY, cred.encrypted_credentials))
+                region = resolve_aws_region(aws_region)
+                if region:
+                    raw_creds["region"] = region
                 return get_provider("AWS", raw_creds), "provider"
             except Exception:
                 pass
@@ -99,6 +129,9 @@ class CreateInstanceRequest(BaseModel):
     region: str = "arv-us-east-1"
     disk_gb: int = 50
     provider: Optional[str] = None  # "sandbox", "docker", "aws"
+    key_name: Optional[str] = None  # Aravanta keypair name registered as the EC2 KeyName
+    ami_id: Optional[str] = None    # explicit AMI override; otherwise resolved per region/OS
+    subnet_id: Optional[str] = None  # existing AWS subnet to launch into (optional)
     tags: dict = {}
 
 class ActionRequest(BaseModel):
@@ -106,6 +139,8 @@ class ActionRequest(BaseModel):
 
 class CreateKeypairRequest(BaseModel):
     name: str
+    provider: Optional[str] = None  # e.g. "aws" — registers the public key at the provider
+    region: Optional[str] = None
 
 class ExecCommandRequest(BaseModel):
     command: str
@@ -158,11 +193,43 @@ def create_keypair(
     db.commit()
     db.refresh(kp)
 
+    # Register the public key with the provider so EC2 can actually accept it as KeyName.
+    provider_status = "NOT_REQUESTED"
+    provider_detail = None
+    p_pref = (req.provider or "").strip().upper()
+    if p_pref in ("AWS", "EC2"):
+        cred = db.query(CloudProviderCredential).filter(
+            CloudProviderCredential.user_id == current_user.id,
+            CloudProviderCredential.provider.in_(["AWS", "EC2"])
+        ).first()
+        if not cred:
+            provider_status = "NOT_CONFIGURED"
+            provider_detail = {
+                "message": "No AWS credentials configured. The key pair was generated locally but is NOT "
+                           "registered with AWS, so EC2 cannot use it as a KeyName yet."
+            }
+        else:
+            try:
+                raw_creds = json.loads(decrypt_aes256gcm(PLATFORM_MASTER_KEY, cred.encrypted_credentials))
+                region = resolve_aws_region(req.region)
+                if region:
+                    raw_creds["region"] = region
+                aws_provider = get_provider("AWS", raw_creds)
+                import_res = aws_provider.compute.import_key_pair(kp.name, kp.public_key)
+                provider_status = import_res.get("status", "UNKNOWN")
+                provider_detail = import_res
+            except Exception as e:
+                provider_status = "FAILED"
+                provider_detail = {"error": str(e)}
+
     return {
         "id": kp.id,
         "name": kp.name,
         "fingerprint": kp.fingerprint,
-        "private_key": private_bytes.decode('utf-8')
+        "private_key": private_bytes.decode('utf-8'),
+        "provider": (req.provider or "local").lower(),
+        "provider_status": provider_status,
+        "provider_detail": provider_detail,
     }
 
 @router.get("/keypairs")
@@ -209,13 +276,31 @@ def connect_instance(
     if not inst:
         raise HTTPException(status_code=404, detail=f"Instance {instance_id} not found")
     
-    if inst.public_ip:
+    if inst.public_ip and inst.state_source in ("provider", "aws"):
+        try:
+            tags = json.loads(inst.tags) if inst.tags else {}
+        except Exception:
+            tags = {}
+        key_name = tags.get("key_name")
+        username = _ssh_username(inst.os_image)
+        if key_name:
+            ssh_command = f"ssh -i ./{key_name}.pem {username}@{inst.public_ip}"
+            note = (f"Use the private key you downloaded when creating key pair '{key_name}'. "
+                    "If it was lost, create a new key pair and launch a new instance.")
+        else:
+            ssh_command = f"ssh {username}@{inst.public_ip}"
+            note = ("This instance was launched without an Aravanta key pair. SSH will only work if the "
+                    "AMI already trusts a key you hold.")
         return {
             "connectable": True,
-            "ssh_command": f"ssh -i ~/.ssh/aravanta-key.pem ubuntu@{inst.public_ip}",
+            "source": inst.state_source,
+            "provider_resource_id": inst.provider_resource_id,
+            "ssh_command": ssh_command,
             "public_ip": inst.public_ip,
-            "username": "ubuntu",
-            "port": 22
+            "username": username,
+            "port": 22,
+            "key_name": key_name,
+            "note": note,
         }
     elif (inst.state_source in ["docker", "local"] or (inst.tags and "container" in inst.tags)) and inst.status == "RUNNING":
         return {
@@ -254,8 +339,8 @@ def reconcile_instance(
     if not inst:
         raise HTTPException(status_code=404, detail=f"Instance {instance_id} not found")
     
-    preferred = inst.state_source if inst.state_source in ["sandbox", "docker", "aws"] else None
-    provider, p_type = _get_compute_driver_for_user(db, str(current_user.id), preferred_provider=preferred)
+    preferred = inst.state_source if inst.state_source in ["sandbox", "docker", "aws", "provider"] else None
+    provider, p_type = _get_compute_driver_for_user(db, str(current_user.id), preferred_provider=preferred, aws_region=inst.region)
     if provider:
         if inst.provider_resource_id:
             try:
@@ -276,12 +361,20 @@ def reconcile_instance(
         elif inst.status in ["AWAITING_PROVIDER_SETUP", "PROVISIONING"]:
             # Auto-provision on active provider now that driver is verified
             try:
+                try:
+                    existing_tags = json.loads(inst.tags) if inst.tags else {}
+                except Exception:
+                    existing_tags = {}
                 spec = {
                     "name": inst.name,
                     "instance_type": inst.instance_type,
                     "os_image": inst.os_image,
                     "disk_gb": inst.disk_gb,
-                    "resource_id": inst.id
+                    "region": inst.region,
+                    "resource_id": inst.id,
+                    "key_name": existing_tags.get("key_name"),
+                    "key_public_key": _key_public_key(db, existing_tags.get("key_name")),
+                    "subnet_id": existing_tags.get("subnet_id"),
                 }
                 res = provider.compute.create(spec, idempotency_key=inst.id)
                 target_st = res.get("status", "RUNNING")
@@ -363,7 +456,17 @@ def create_instance(
 ):
     inst_id = _det_id("arv-i", req.name)
     now = datetime.utcnow()
-    
+
+    # Record the launch key/provider in tags so the connect flow can hand back a
+    # real SSH command (and so reconciliation can rebuild the same spec).
+    inst_tags = dict(req.tags or {})
+    if req.key_name:
+        inst_tags["key_name"] = req.key_name
+    if req.provider:
+        inst_tags["provider"] = req.provider
+    if req.subnet_id:
+        inst_tags["subnet_id"] = req.subnet_id
+
     new_inst = ComputeInstance(
         id=inst_id,
         user_id=current_user.id,
@@ -378,7 +481,7 @@ def create_instance(
         cpu_usage=None,
         ram_usage=None,
         disk_gb=req.disk_gb,
-        tags=json.dumps(req.tags or {}),
+        tags=json.dumps(inst_tags),
         created_at=now,
         updated_at=now
     )
@@ -400,7 +503,7 @@ def create_instance(
                 inst = bg_db.query(ComputeInstance).filter(ComputeInstance.id == inst_id).first()
                 if not inst:
                     return {"error": "Instance not found"}
-                provider, p_type = _get_compute_driver_for_user(bg_db, str(inst.user_id), preferred_provider=req.provider)
+                provider, p_type = _get_compute_driver_for_user(bg_db, str(inst.user_id), preferred_provider=req.provider, aws_region=req.region)
                 if provider:
                     try:
                         spec = {
@@ -408,7 +511,12 @@ def create_instance(
                             "instance_type": req.instance_type,
                             "os_image": req.os_image,
                             "disk_gb": req.disk_gb,
-                            "resource_id": inst_id
+                            "region": req.region,
+                            "resource_id": inst_id,
+                            "key_name": req.key_name,
+                            "key_public_key": _key_public_key(bg_db, req.key_name),
+                            "ami_id": req.ami_id,
+                            "subnet_id": req.subnet_id,
                         }
                         res = provider.compute.create(spec, idempotency_key=inst_id)
                         target_st = res.get("status", "RUNNING")
@@ -452,7 +560,7 @@ def create_instance(
         )
 
     # Synchronous execution path (for tests and standard clients)
-    provider, p_type = _get_compute_driver_for_user(db, str(current_user.id), preferred_provider=req.provider)
+    provider, p_type = _get_compute_driver_for_user(db, str(current_user.id), preferred_provider=req.provider, aws_region=req.region)
     if provider:
         try:
             spec = {
@@ -460,7 +568,12 @@ def create_instance(
                 "instance_type": req.instance_type,
                 "os_image": req.os_image,
                 "disk_gb": req.disk_gb,
-                "resource_id": inst_id
+                "region": req.region,
+                "resource_id": inst_id,
+                "key_name": req.key_name,
+                "key_public_key": _key_public_key(db, req.key_name),
+                "ami_id": req.ami_id,
+                "subnet_id": req.subnet_id,
             }
             res = provider.compute.create(spec, idempotency_key=inst_id)
             target_st = res.get("status", "RUNNING")
@@ -701,7 +814,11 @@ def list_regions():
 
 @router.get("/os-images")
 def list_os_images():
-    return [{"id": img, "name": img} for img in OS_IMAGES]
+    """OS images plus whether the AWS driver can resolve a real AMI for them."""
+    return [
+        {"id": img, "name": img, "aws_ami": has_aws_ami(img)}
+        for img in OS_IMAGES
+    ]
 
 @router.get("/summary")
 def compute_summary(

@@ -48,13 +48,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   let colorClasses = 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
   let Icon = HelpCircle;
 
-  if (['HEALTHY', 'RUNNING', 'ACTIVE', 'SUCCESS', 'SUCCESSFUL', 'COMPLETED', 'OPERATIONAL'].includes(norm)) {
+  if (['HEALTHY', 'RUNNING', 'ACTIVE', 'SUCCESS', 'SUCCESSFUL', 'COMPLETED', 'OPERATIONAL', 'CONNECTED', 'AVAILABLE'].includes(norm)) {
     colorClasses = 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30';
     Icon = CheckCircle2;
-  } else if (['WARNING', 'DEGRADED', 'INVESTIGATING', 'MUTED'].includes(norm)) {
+  } else if (['WARNING', 'DEGRADED', 'INVESTIGATING', 'MUTED', 'INSUFFICIENT_PERMISSIONS', 'NETWORK_ERROR', 'NO_TELEMETRY'].includes(norm)) {
     colorClasses = 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30';
     Icon = AlertTriangle;
-  } else if (['CRITICAL', 'FAILED', 'FIRING', 'CRASHLOOPBACKOFF', 'TERMINATED'].includes(norm)) {
+  } else if (['CRITICAL', 'FAILED', 'FIRING', 'CRASHLOOPBACKOFF', 'TERMINATED', 'INVALID_CREDENTIALS'].includes(norm)) {
     colorClasses = 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30';
     Icon = AlertOctagon;
   } else if (['PENDING', 'DEPLOYING', 'PROVISIONING', 'UPDATING', 'MITIGATING', 'IN_PROGRESS'].includes(norm)) {

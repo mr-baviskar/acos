@@ -120,14 +120,12 @@ export const Compute: React.FC<ComputeProps> = ({ token, onNavigate }) => {
           os_image: config.osImage,
           region: config.region,
           disk_gb: Number(config.diskGb),
-          provider: config.provider || 'sandbox',
-          spec: {
+          provider: config.provider || undefined,
+          key_name: config.keyName || undefined,
+          subnet_id: config.subnetId || undefined,
+          tags: {
             environment: config.environment,
-            vpc_subnet: config.vpcSubnet,
             assign_public_ip: config.assignPublicIp,
-            auto_suspend: config.autoSuspend,
-            suspend_minutes: config.suspendMinutes,
-            ssh_key_name: config.sshKeyName,
           }
         })
       });
@@ -581,6 +579,7 @@ export const Compute: React.FC<ComputeProps> = ({ token, onNavigate }) => {
         isOpen={showDeployWizard}
         onClose={() => setShowDeployWizard(false)}
         onSubmit={handleDeploy}
+        token={token}
         loading={actionLoading === 'deploy'}
       />
 

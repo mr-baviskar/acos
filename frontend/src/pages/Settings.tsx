@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../config/api';
 import { StatusBadge } from '../components/StatusBadge';
+import { CloudProvidersPanel } from '../components/CloudProvidersPanel';
 
 interface ServiceHealthItem {
   name: string;
@@ -56,6 +57,9 @@ export const Settings: React.FC<{ token: string | null }> = ({ token }) => {
 
   return (
     <div className="space-y-6 font-mono text-xs">
+      {/* Cloud Providers — real credentials + authenticated connection tests */}
+      <CloudProvidersPanel token={token} />
+
       {/* SRE Health Matrix Banner */}
       <div className="bg-white dark:bg-[#0F2038] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
